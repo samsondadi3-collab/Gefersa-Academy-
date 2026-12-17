@@ -1,9 +1,10 @@
 {
-  "apiKey": "AIzaSyAE84aces3WQdxe3BKNbsC8WjOgVeCd7ts",
+  "apiKey": "AIzaSyAE04aces3WQdxe3BKNbsC8WjOgVeCd7ts",
   "authDomain": "gefersa-academy.firebaseapp.com",
   "projectId": "gefersa-academy",
   "storageBucket": "gefersa-academy.firebasestorage.app",
   "messagingSenderId": "117788706125",
   "appId": "1:117788706125:web:acd4f6c660e194eca02304",
+  "measurementId": "G-PLC1JCBTXK",
   "firestoreDatabaseId": "(default)"
 }
