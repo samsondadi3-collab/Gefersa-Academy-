@@ -1,0 +1,6 @@
+{
+  "name": "Gefersa Academy",
+  "description": "Gefersa Academy Primary School (KG-1 to Grade 8) digital campus featuring separate Admin Reports & Governance and Campus Users portals for teachers, parents, students, and finance staff.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
