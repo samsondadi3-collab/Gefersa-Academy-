@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db, generateDocId, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { formatEthiopianDate } from '../../lib/ethiopianCalendar';
 import { compressImageToDataUrl, isSafeImageDataUrl } from '../../lib/imageUtils';
 import { loadStarterSchoolData, syncPrimaryClassesAndMaterials } from '../../lib/seedData';
 import { useAuth } from '../../context/AuthContext';
@@ -38,7 +39,7 @@ import {
 } from '../../types/school';
 
 export function EventsModule({ globalSearch }: { globalSearch: string }) {
-  const { user, effectiveRole } = useAuth();
+  const { user, effectiveRole, language } = useAuth();
   const { events } = useSchoolData();
   const canEdit = effectiveRole === 'admin' || effectiveRole === 'teacher';
 
@@ -198,11 +199,16 @@ export function EventsModule({ globalSearch }: { globalSearch: string }) {
                 )}
                 <div className="p-5">
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 tabular-nums">
-                      <Calendar className="w-3.5 h-3.5" />
-                      {ev.startDate}
-                      {ev.endDate && ev.endDate !== ev.startDate ? ` → ${ev.endDate}` : ''}
-                    </span>
+                    <div>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 tabular-nums">
+                        <Calendar className="w-3.5 h-3.5" />
+                        {ev.startDate}
+                        {ev.endDate && ev.endDate !== ev.startDate ? ` → ${ev.endDate}` : ''}
+                      </span>
+                      <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                        {formatEthiopianDate(ev.startDate, language, false)}
+                      </div>
+                    </div>
                     {ev.startTime && (
                       <span className="text-xs text-slate-400 tabular-nums">
                         {ev.startTime}{ev.endTime ? `–${ev.endTime}` : ''}

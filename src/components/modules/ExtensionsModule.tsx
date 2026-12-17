@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   BookOpen,
+  Building2,
   Camera,
   CheckCircle2,
   CreditCard,
@@ -12,6 +13,7 @@ import {
   Flag,
   History,
   Image as ImageIcon,
+  Landmark,
   Layers,
   MessageSquarePlus,
   Paperclip,
@@ -37,6 +39,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, generateDocId, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { ETHIOPIAN_MONTHS, formatEthiopianDate, toEthiopianDate } from '../../lib/ethiopianCalendar';
 import { compressImageToDataUrl, isSafeImageDataUrl } from '../../lib/imageUtils';
 import { ensurePrimaryClassInFirestore } from '../../lib/seedData';
 import { useAuth } from '../../context/AuthContext';
@@ -68,12 +71,46 @@ function isSafeDataUrl(url?: string): boolean {
 const PAYMENT_METHODS: PaymentMethod[] = [
   'Telebirr',
   'CBE Birr',
+  'CBE Bank',
+  'Awash Bank',
+  'Coop Bank',
+  'Abyssinia Bank',
   'Awash Birr',
   'Bank Transfer',
   'Cash Office',
 ];
 
-const REMOTE_METHODS: PaymentMethod[] = ['Telebirr', 'CBE Birr', 'Awash Birr', 'Bank Transfer'];
+const REMOTE_METHODS: PaymentMethod[] = [
+  'Telebirr',
+  'CBE Birr',
+  'CBE Bank',
+  'Awash Bank',
+  'Coop Bank',
+  'Abyssinia Bank',
+  'Awash Birr',
+  'Bank Transfer',
+];
+
+const SEMESTER_OPTIONS = ['Semester 1', 'Semester 2', 'Summer Term', 'Annual'];
+
+function channelToPaymentMethod(channelType?: string): PaymentMethod {
+  switch (channelType) {
+    case 'Telebirr':
+      return 'Telebirr';
+    case 'CBE':
+      return 'CBE Bank';
+    case 'Awash':
+      return 'Awash Bank';
+    case 'Coop Bank':
+      return 'Coop Bank';
+    case 'Abyssinia':
+      return 'Abyssinia Bank';
+    case 'Cash':
+      return 'Cash Office';
+    default:
+      return 'Bank Transfer';
+  }
+}
 
 const PAYMENT_STATUS_META: Record<PaymentStatus, { label: string; colorClass: string }> = {
   paid: { label: 'Verified Paid', colorClass: 'text-emerald-700 bg-emerald-50' },
@@ -84,11 +121,19 @@ const PAYMENT_STATUS_META: Record<PaymentStatus, { label: string; colorClass: st
 };
 
 export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
-  const { user, userProfile, effectiveRole } = useAuth();
-  const { payments, students, classes } = useSchoolData();
+  const { user, userProfile, effectiveRole, language, settings } = useAuth();
+  const { payments, students, classes, bankAccounts } = useSchoolData();
   const canVerify = effectiveRole === 'admin' || effectiveRole === 'finance';
   const canViewAll = canVerify;
   const isStudentOrParent = effectiveRole === 'student' || effectiveRole === 'parent';
+
+  const activeBanks = useMemo(
+    () => bankAccounts.filter((b) => b.isActive),
+    [bankAccounts]
+  );
+
+  const currentEth = useMemo(() => toEthiopianDate(new Date()), []);
+  const defaultAcademicYear = settings?.academicYear || `${currentEth.year} E.C.`;
 
   const [classFilter, setClassFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | PaymentStatus>('all');
@@ -101,30 +146,66 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
   const [rejectTarget, setRejectTarget] = useState<FeePayment | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [receiptItem, setReceiptItem] = useState<FeePayment | null>(null);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     studentId: '',
-    title: 'Semester Tuition Fee',
+    parentName: '',
+    title: 'Monthly Tuition Fee',
+    billingMonth: currentEth.monthNameOm,
+    semester: 'Semester 1',
+    academicYear: defaultAcademicYear,
     amount: '2800',
     currency: 'ETB',
     status: 'paid' as PaymentStatus,
+    bankAccountId: '',
     paymentMethod: 'Telebirr' as PaymentMethod,
     paidDate: new Date().toISOString().slice(0, 10),
     referenceNo: '',
+    receiptDataUrl: '',
     notes: '',
   });
 
   const [remoteForm, setRemoteForm] = useState({
     studentId: '',
-    title: 'Semester Tuition Fee',
+    parentName: '',
+    title: 'Monthly Tuition Fee',
+    billingMonth: currentEth.monthNameOm,
+    semester: 'Semester 1',
+    academicYear: defaultAcademicYear,
     amount: '2800',
+    bankAccountId: '',
     paymentMethod: 'Telebirr' as PaymentMethod,
     paidDate: new Date().toISOString().slice(0, 10),
     referenceNo: '',
+    receiptDataUrl: '',
     notes: '',
   });
+
+  const handleReceiptUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'admin' | 'remote'
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setReceiptError(null);
+    setReceiptBusy(true);
+    try {
+      const dataUrl = await compressImageToDataUrl(file, 960, 320000);
+      if (target === 'admin') {
+        setForm((prev) => ({ ...prev, receiptDataUrl: dataUrl }));
+      } else {
+        setRemoteForm((prev) => ({ ...prev, receiptDataUrl: dataUrl }));
+      }
+    } catch (err) {
+      setReceiptError(err instanceof Error ? err.message : 'Unable to process receipt image.');
+    } finally {
+      setReceiptBusy(false);
+    }
+  };
 
   const quickMatchedStudents = useMemo(() => {
     const q = quickStudentQuery.trim().toLowerCase();
@@ -154,8 +235,10 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
       return (
         (p.studentName || '').toLowerCase().includes(q) ||
         (p.rollNo || '').toLowerCase().includes(q) ||
+        (p.parentName || '').toLowerCase().includes(q) ||
         p.title.toLowerCase().includes(q) ||
         (p.referenceNo || '').toLowerCase().includes(q) ||
+        (p.bankName || '').toLowerCase().includes(q) ||
         (p.paymentMethod || '').toLowerCase().includes(q)
       );
     });
@@ -181,60 +264,104 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
   }, [filteredPayments]);
 
   const openAdd = (preselectStudentId?: string) => {
+    const stId = preselectStudentId || selectedStudentId || students[0]?.id || '';
+    const st = students.find((s) => s.id === stId);
+    const defaultBank = activeBanks[0];
     setEditing(null);
+    setReceiptError(null);
     setForm({
-      studentId: preselectStudentId || selectedStudentId || students[0]?.id || '',
-      title: 'Semester Tuition Fee',
+      studentId: stId,
+      parentName: st?.parentName || '',
+      title: `Tuition Fee — ${currentEth.monthNameOm}`,
+      billingMonth: currentEth.monthNameOm,
+      semester: 'Semester 1',
+      academicYear: defaultAcademicYear,
       amount: '2800',
       currency: 'ETB',
       status: 'paid',
-      paymentMethod: 'Telebirr',
+      bankAccountId: defaultBank?.id || '',
+      paymentMethod: defaultBank ? channelToPaymentMethod(defaultBank.channelType) : 'Telebirr',
       paidDate: new Date().toISOString().slice(0, 10),
       referenceNo: '',
+      receiptDataUrl: '',
       notes: '',
     });
     setModalOpen(true);
   };
 
   const openEdit = (p: FeePayment) => {
+    const st = students.find((s) => s.id === p.studentId);
     setEditing(p);
+    setReceiptError(null);
     setForm({
       studentId: p.studentId,
+      parentName: p.parentName || st?.parentName || '',
       title: p.title,
+      billingMonth: p.billingMonth || currentEth.monthNameOm,
+      semester: p.semester || 'Semester 1',
+      academicYear: p.academicYear || defaultAcademicYear,
       amount: String(p.amount),
       currency: p.currency || 'ETB',
       status: p.status,
+      bankAccountId: p.bankAccountId || '',
       paymentMethod: p.paymentMethod || 'Telebirr',
       paidDate: p.paidDate || '',
       referenceNo: p.referenceNo || '',
+      receiptDataUrl: p.receiptDataUrl || '',
       notes: p.notes || '',
     });
     setModalOpen(true);
   };
 
   const openRemoteNew = () => {
+    const st = students[0];
+    const defaultBank = activeBanks[0];
     setPayingExisting(null);
+    setReceiptError(null);
     setRemoteForm({
-      studentId: students[0]?.id || '',
-      title: 'Semester Tuition Fee',
+      studentId: st?.id || '',
+      parentName:
+        st?.parentName || (effectiveRole === 'parent' ? userProfile?.displayName || '' : ''),
+      title: `Tuition Fee — ${currentEth.monthNameOm}`,
+      billingMonth: currentEth.monthNameOm,
+      semester: 'Semester 1',
+      academicYear: defaultAcademicYear,
       amount: '2800',
-      paymentMethod: 'Telebirr',
+      bankAccountId: defaultBank?.id || '',
+      paymentMethod: defaultBank ? channelToPaymentMethod(defaultBank.channelType) : 'Telebirr',
       paidDate: new Date().toISOString().slice(0, 10),
       referenceNo: '',
+      receiptDataUrl: '',
       notes: '',
     });
     setRemoteModalOpen(true);
   };
 
   const openRemoteForInvoice = (p: FeePayment) => {
+    const st = students.find((s) => s.id === p.studentId);
+    const defaultBank = activeBanks.find((b) => b.id === p.bankAccountId) || activeBanks[0];
     setPayingExisting(p);
+    setReceiptError(null);
     setRemoteForm({
       studentId: p.studentId,
+      parentName:
+        p.parentName ||
+        st?.parentName ||
+        (effectiveRole === 'parent' ? userProfile?.displayName || '' : ''),
       title: p.title,
+      billingMonth: p.billingMonth || currentEth.monthNameOm,
+      semester: p.semester || 'Semester 1',
+      academicYear: p.academicYear || defaultAcademicYear,
       amount: String(p.amount),
-      paymentMethod: p.paymentMethod && p.paymentMethod !== 'Cash Office' ? p.paymentMethod : 'Telebirr',
+      bankAccountId: defaultBank?.id || '',
+      paymentMethod: defaultBank
+        ? channelToPaymentMethod(defaultBank.channelType)
+        : p.paymentMethod && p.paymentMethod !== 'Cash Office'
+          ? p.paymentMethod
+          : 'Telebirr',
       paidDate: new Date().toISOString().slice(0, 10),
       referenceNo: p.referenceNo || '',
+      receiptDataUrl: p.receiptDataUrl || '',
       notes: p.notes || '',
     });
     setRemoteModalOpen(true);
@@ -246,6 +373,7 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
     const student = students.find((s) => s.id === form.studentId);
     if (!student) return;
     const cls = classes.find((c) => c.id === student.classId);
+    const selectedBank = bankAccounts.find((b) => b.id === form.bankAccountId);
 
     const amountNum = Math.max(0, Math.min(1000000, Number(form.amount) || 0));
     setSaving(true);
@@ -261,8 +389,20 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
             }
           : {};
 
+      const sharedPeriodAndBank = {
+        parentName: (form.parentName.trim() || student.parentName || '').slice(0, 140),
+        billingMonth: form.billingMonth.trim().slice(0, 40),
+        semester: form.semester.trim().slice(0, 40),
+        academicYear: form.academicYear.trim().slice(0, 40),
+        bankAccountId: selectedBank?.id || form.bankAccountId || '',
+        bankName: (selectedBank?.bankName || '').slice(0, 120),
+        bankAccountNumber: (selectedBank?.accountNumber || '').slice(0, 80),
+        receiptDataUrl: form.receiptDataUrl || '',
+      };
+
       if (editing) {
         await updateDoc(doc(db, 'payments', editing.id), {
+          ...sharedPeriodAndBank,
           title: form.title.trim().slice(0, VALIDATION_LIMITS.paymentTitleMax),
           amount: amountNum,
           currency: form.currency.trim().slice(0, 12) || 'ETB',
@@ -283,6 +423,7 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
           rollNo: student.rollNo.slice(0, 40),
           classId: student.classId,
           className: (cls?.name || student.className || '').slice(0, 80),
+          ...sharedPeriodAndBank,
           studentUserUid: student.userUid || '',
           parentUid: student.parentUid || '',
           title: form.title.trim().slice(0, VALIDATION_LIMITS.paymentTitleMax),
@@ -315,13 +456,34 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
   const handleRemoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (activeBanks.length > 0 && !remoteForm.bankAccountId) {
+      setReceiptError('Please select one of the school bank accounts below.');
+      return;
+    }
+    const selectedBank = bankAccounts.find((b) => b.id === remoteForm.bankAccountId);
+    const chosenMethod = selectedBank
+      ? channelToPaymentMethod(selectedBank.channelType)
+      : remoteForm.paymentMethod;
+
     setSaving(true);
     setBanner(null);
     try {
+      const periodAndBank = {
+        parentName: remoteForm.parentName.trim().slice(0, 140),
+        billingMonth: remoteForm.billingMonth.trim().slice(0, 40),
+        semester: remoteForm.semester.trim().slice(0, 40),
+        academicYear: remoteForm.academicYear.trim().slice(0, 40),
+        bankAccountId: selectedBank?.id || '',
+        bankName: (selectedBank?.bankName || '').slice(0, 120),
+        bankAccountNumber: (selectedBank?.accountNumber || '').slice(0, 80),
+        receiptDataUrl: remoteForm.receiptDataUrl || '',
+      };
+
       if (payingExisting) {
         await updateDoc(doc(db, 'payments', payingExisting.id), {
+          ...periodAndBank,
           status: 'pending_verification',
-          paymentMethod: remoteForm.paymentMethod,
+          paymentMethod: chosenMethod,
           paidDate: remoteForm.paidDate.trim().slice(0, 30),
           referenceNo: remoteForm.referenceNo.trim().slice(0, 80),
           notes: remoteForm.notes.trim().slice(0, VALIDATION_LIMITS.paymentNotesMax),
@@ -341,13 +503,15 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
           rollNo: student.rollNo.slice(0, 40),
           classId: student.classId,
           className: (cls?.name || student.className || '').slice(0, 80),
+          ...periodAndBank,
+          parentName: (remoteForm.parentName.trim() || student.parentName || '').slice(0, 140),
           studentUserUid: student.userUid || (effectiveRole === 'student' ? user.uid : ''),
           parentUid: student.parentUid || (effectiveRole === 'parent' ? user.uid : ''),
           title: remoteForm.title.trim().slice(0, VALIDATION_LIMITS.paymentTitleMax),
           amount: amountNum,
           currency: 'ETB',
           status: 'pending_verification',
-          paymentMethod: remoteForm.paymentMethod,
+          paymentMethod: chosenMethod,
           paidDate: remoteForm.paidDate.trim().slice(0, 30),
           referenceNo: remoteForm.referenceNo.trim().slice(0, 80),
           notes: remoteForm.notes.trim().slice(0, VALIDATION_LIMITS.paymentNotesMax),
@@ -361,7 +525,9 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
       setRemoteModalOpen(false);
       setPayingExisting(null);
       setBanner(
-        'Payment confirmation sent! Admin and the Finance Head will review your transaction reference shortly.'
+        language === 'om'
+          ? 'Nagaheen kaffaltii keessan Admin fi Faayinaansiif ergameera. Akkuma mirkanaa’een nagahee maxxansuun ni banama.'
+          : 'Payment receipt & details submitted! Admin and the Finance Head will verify your bank transfer shortly.'
       );
     } catch (err) {
       handleFirestoreError(
@@ -404,7 +570,7 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
       await updateDoc(doc(db, 'payments', rejectTarget.id), {
         status: 'rejected',
         rejectionReason:
-          rejectionReason.trim().slice(0, 300) || 'Reference number could not be verified.',
+          rejectionReason.trim().slice(0, 300) || 'Reference number or slip could not be verified.',
         verifiedByUid: user.uid,
         verifiedByName: (userProfile?.displayName || 'Finance / Admin').slice(0, 120),
         verifiedAt: serverTimestamp(),
@@ -428,6 +594,9 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
     }
   };
 
+  const selectedRemoteStudent = students.find((s) => s.id === remoteForm.studentId);
+  const selectedAdminStudent = students.find((s) => s.id === form.studentId);
+
   return (
     <div className="space-y-5">
       {banner && (
@@ -438,6 +607,72 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
           </button>
         </div>
       )}
+
+      {/* Official Admin-Configured School Bank Accounts Strip */}
+      <div className="bg-white border border-[#dce4e0] rounded-xl p-4 space-y-3 no-print">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-[#e8f5f1] text-[#0d7c66] shrink-0">
+              <Landmark className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-[#0f2422] font-heading">
+                {language === 'om'
+                  ? 'Kaffaltii Manaa — Baankiiwwan Adimiiniin Qophaa’an'
+                  : 'Pay School Fees from Home (Kaffaltii Manaa)'}
+              </h3>
+              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                {language === 'om'
+                  ? 'Kaffaltii keessan baankii mana barumsaa Admin kaa’e kana keessaa tokkotti ergaatii, nagahee (receipt) suuraa kaasaa upload godhaa.'
+                  : 'Transfer school fees into any Admin-configured bank account below, then upload your receipt slip with student ID, grade, month/semester/year, and parent name.'}
+              </p>
+            </div>
+          </div>
+          {isStudentOrParent && students.length > 0 && (
+            <button
+              type="button"
+              onClick={openRemoteNew}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0d7c66] text-white text-sm font-semibold rounded-lg hover:bg-[#0a6351] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <CreditCard className="w-4 h-4" />
+              {language === 'om' ? 'Kaffaltii Manaa Ergi' : 'Pay Fee & Upload Receipt'}
+            </button>
+          )}
+        </div>
+
+        {activeBanks.length === 0 ? (
+          <div className="p-3 rounded-lg bg-[#f8fbf9] border border-dashed border-[#dce4e0] text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {canVerify
+                ? 'No school bank accounts added yet. Open Finance, Accounts & GDP → Bank Account Manager to configure CBE, Telebirr, Awash, or Coop Bank accounts.'
+                : 'School bank accounts are being configured by Administration. You can still submit a transfer reference and receipt image.'}
+            </span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {activeBanks.map((bank) => (
+              <div
+                key={bank.id}
+                className="p-3 rounded-lg bg-[#f8fbf9] border border-[#dce4e0] flex flex-col justify-between gap-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#0d7c66] uppercase">
+                    {bank.channelType}
+                  </span>
+                  <span className="text-[11px] text-slate-500">{bank.branchOrCode || ''}</span>
+                </div>
+                <div className="text-sm font-bold text-[#0f2422]">{bank.bankName}</div>
+                <div className="font-mono text-sm font-bold text-[#0b3936] tabular-nums">
+                  {bank.accountNumber}
+                </div>
+                <div className="text-[11px] text-slate-600 truncate">
+                  {bank.accountHolder}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Quick Fee Collection Lookup Panel (Admin & Finance only) */}
       {canVerify && students.length > 0 && (
@@ -516,6 +751,7 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                       <span className="font-semibold text-[#0f2422]">{st.fullName}</span>
                       <span className="text-slate-500 ml-2">
                         · {st.className || st.classId}
+                        {st.parentName ? ` · Parent: ${st.parentName}` : ''}
                       </span>
                     </button>
                     <div className="flex items-center gap-2">
@@ -545,36 +781,6 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                 );
               })}
             </div>
-          )}
-        </div>
-      )}
-
-      {isStudentOrParent && (
-        <div className="bg-white border border-[#e2e8e5] rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 no-print">
-          <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-xl bg-[#e8f5f1] text-[#0d7c66] shrink-0">
-              <Smartphone className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-[#0f2422] font-heading">
-                Pay School Fees from Home (Kaffaltii Manaa)
-              </h3>
-              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                Transfer via <strong>Telebirr</strong>, <strong>CBE Birr</strong> (Acct:{' '}
-                <span className="font-mono">1000482910234</span>), or <strong>Awash Birr</strong>, then
-                submit your transaction reference for Admin &amp; Finance Head approval.
-              </p>
-            </div>
-          </div>
-          {students.length > 0 && (
-            <button
-              type="button"
-              onClick={openRemoteNew}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0d7c66] text-white text-sm font-semibold rounded-lg hover:bg-[#0a6351] whitespace-nowrap shrink-0"
-            >
-              <CreditCard className="w-4 h-4" />
-              Pay Fee from Home
-            </button>
           )}
         </div>
       )}
@@ -682,11 +888,11 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-[#e2e8e5] bg-[#f6f8f7] text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4">Student</th>
+                <th className="py-3 px-4">Student &amp; Parent</th>
                 <th className="py-3 px-4">Grade</th>
-                <th className="py-3 px-4">Fee Title</th>
+                <th className="py-3 px-4">Period &amp; Fee</th>
                 <th className="py-3 px-4">Amount</th>
-                <th className="py-3 px-4">Method &amp; Ref</th>
+                <th className="py-3 px-4">Bank, Ref &amp; Slip</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right no-print">Actions</th>
               </tr>
@@ -712,12 +918,20 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                           {p.studentName || p.studentId}
                         </div>
                         <div className="text-xs text-slate-500 font-mono tabular-nums">
-                          {p.rollNo || ''}
+                          ID: {p.rollNo || p.studentId}
                         </div>
+                        {p.parentName && (
+                          <div className="text-[11px] text-slate-500">Parent: {p.parentName}</div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-slate-700">{p.className || p.classId}</td>
                       <td className="py-3 px-4 text-slate-800">
-                        <div>{p.title}</div>
+                        <div className="font-medium">{p.title}</div>
+                        {(p.billingMonth || p.semester || p.academicYear) && (
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {[p.billingMonth, p.semester, p.academicYear].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
                         {p.rejectionReason && (
                           <div className="text-xs text-rose-600 mt-0.5">
                             Note: {p.rejectionReason}
@@ -728,10 +942,29 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                         {Number(p.amount).toLocaleString()} {p.currency || 'ETB'}
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-600 tabular-nums">
-                        <div className="font-medium text-slate-700">{p.paymentMethod || '—'}</div>
-                        <div>{p.paidDate || '—'}</div>
+                        <div className="font-semibold text-slate-800">
+                          {p.bankName || p.paymentMethod || '—'}
+                        </div>
+                        {p.bankAccountNumber && (
+                          <div className="font-mono text-[11px] text-slate-500">
+                            {p.bankAccountNumber}
+                          </div>
+                        )}
+                        <div>
+                          {p.paidDate ? formatEthiopianDate(p.paidDate, language) : '—'}
+                        </div>
                         {p.referenceNo && (
-                          <div className="font-mono text-slate-500">{p.referenceNo}</div>
+                          <div className="font-mono text-slate-500">Ref: {p.referenceNo}</div>
+                        )}
+                        {isSafeImageDataUrl(p.receiptDataUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => setReceiptItem(p)}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0d7c66] hover:underline mt-0.5 cursor-pointer"
+                          >
+                            <ImageIcon className="w-3 h-3" />
+                            View Uploaded Slip
+                          </button>
                         )}
                       </td>
                       <td className="py-3 px-4">
@@ -824,7 +1057,7 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
       {/* Admin / Finance Head Create or Edit Fee Record */}
       {modalOpen && canVerify && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 no-print">
-          <div className="bg-white border border-[#e2e8e5] rounded-2xl max-w-lg w-full p-6 shadow-lg">
+          <div className="bg-white border border-[#e2e8e5] rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-6 shadow-lg">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-bold text-[#0f2422] font-heading">
                 {editing ? 'Update Fee Payment' : 'Record Fee Payment'}
@@ -845,29 +1078,99 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                   required
                   disabled={Boolean(editing)}
                   value={form.studentId}
-                  onChange={(e) => setForm({ ...form, studentId: e.target.value })}
+                  onChange={(e) => {
+                    const st = students.find((s) => s.id === e.target.value);
+                    setForm({
+                      ...form,
+                      studentId: e.target.value,
+                      parentName: st?.parentName || form.parentName,
+                    });
+                  }}
                   className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white disabled:bg-slate-50"
                 >
                   {students.map((st) => (
                     <option key={st.id} value={st.id}>
-                      {st.fullName} ({st.rollNo})
+                      {st.fullName} — ID: {st.rollNo} ({st.className || st.classId})
                     </option>
                   ))}
                 </select>
+                {selectedAdminStudent && (
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    ID: <span className="font-mono">{selectedAdminStudent.rollNo}</span> · Grade:{' '}
+                    {selectedAdminStudent.className || selectedAdminStudent.classId}
+                  </div>
+                )}
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Fee Description *
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={120}
-                  value={form.title}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Parent / Guardian Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={140}
+                    value={form.parentName}
+                    onChange={(e) => setForm({ ...form, parentName: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Fee Description *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Month (Eth) *</label>
+                  <select
+                    value={form.billingMonth}
+                    onChange={(e) => setForm({ ...form, billingMonth: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+                  >
+                    {ETHIOPIAN_MONTHS.map((m) => (
+                      <option key={m.month} value={m.om}>
+                        {m.om} ({m.am})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Semester *</label>
+                  <select
+                    value={form.semester}
+                    onChange={(e) => setForm({ ...form, semester: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+                  >
+                    {SEMESTER_OPTIONS.map((sem) => (
+                      <option key={sem} value={sem}>
+                        {sem}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Year *</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={40}
+                    value={form.academicYear}
+                    onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
@@ -884,17 +1187,25 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Method</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">School Bank</label>
                   <select
-                    value={form.paymentMethod}
-                    onChange={(e) =>
-                      setForm({ ...form, paymentMethod: e.target.value as PaymentMethod })
-                    }
+                    value={form.bankAccountId}
+                    onChange={(e) => {
+                      const bank = bankAccounts.find((b) => b.id === e.target.value);
+                      setForm({
+                        ...form,
+                        bankAccountId: e.target.value,
+                        paymentMethod: bank
+                          ? channelToPaymentMethod(bank.channelType)
+                          : form.paymentMethod,
+                      });
+                    }}
                     className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
                   >
-                    {PAYMENT_METHODS.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
+                    <option value="">Manual / Cash</option>
+                    {bankAccounts.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.bankName} ({b.accountNumber})
                       </option>
                     ))}
                   </select>
@@ -917,7 +1228,23 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Method</label>
+                  <select
+                    value={form.paymentMethod}
+                    onChange={(e) =>
+                      setForm({ ...form, paymentMethod: e.target.value as PaymentMethod })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+                  >
+                    {PAYMENT_METHODS.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Paid Date</label>
                   <input
@@ -939,6 +1266,40 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                     className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Receipt Slip Photo (Optional)
+                </label>
+                {receiptError && <p className="text-xs text-rose-600 mb-1">{receiptError}</p>}
+                {isSafeImageDataUrl(form.receiptDataUrl) ? (
+                  <div className="relative rounded-xl overflow-hidden border border-[#dce4e0]">
+                    <img
+                      src={form.receiptDataUrl}
+                      alt="Uploaded payment receipt"
+                      className="w-full h-36 object-contain bg-slate-50"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setForm((prev) => ({ ...prev, receiptDataUrl: '' }))}
+                      className="absolute top-2 right-2 px-2 py-1 bg-slate-900/75 text-white text-xs rounded-lg"
+                    >
+                      Remove Slip
+                    </button>
+                  </div>
+                ) : (
+                  <label className="inline-flex items-center gap-2 px-3 py-2 bg-[#f6f8f7] border border-dashed border-[#dce4e0] rounded-lg text-xs font-medium text-[#0f2422] cursor-pointer hover:bg-white">
+                    <Upload className="w-4 h-4 text-[#0d7c66]" />
+                    <span>{receiptBusy ? 'Processing receipt...' : 'Upload Receipt Image'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleReceiptUpload(e, 'admin')}
+                      className="hidden"
+                    />
+                  </label>
+                )}
               </div>
 
               <div>
@@ -976,14 +1337,18 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
       {/* Remote Payment from Home Modal (Students & Parents) */}
       {remoteModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 no-print">
-          <div className="bg-white border border-[#e2e8e5] rounded-2xl max-w-lg w-full p-6 shadow-lg">
+          <div className="bg-white border border-[#e2e8e5] rounded-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto p-6 shadow-lg">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="text-lg font-bold text-[#0f2422] font-heading">
-                  Pay School Fee from Home
+                  {language === 'om'
+                    ? 'Kaffaltii Manaa (Pay School Fees from Home)'
+                    : 'Pay School Fee from Home'}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Submit your mobile transfer receipt for Admin &amp; Finance Head confirmation.
+                  {language === 'om'
+                    ? 'Baankii Admin kaa’etti kaffalaatii, nagahee upload gochuun maqaa barataa, ID, kutaa, ji’a/simisteera/waggaa fi maqaa maatii guutaa.'
+                    : 'Select an official school bank, upload your bank receipt image, and verify student & parent details.'}
                 </p>
               </div>
               <button
@@ -998,22 +1363,131 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
               </button>
             </div>
 
+            {receiptError && (
+              <div className="mb-3 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                {receiptError}
+              </div>
+            )}
+
             <form onSubmit={handleRemoteSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Student *</label>
-                <select
-                  required
-                  disabled={Boolean(payingExisting)}
-                  value={remoteForm.studentId}
-                  onChange={(e) => setRemoteForm({ ...remoteForm, studentId: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white disabled:bg-slate-50"
-                >
-                  {students.map((st) => (
-                    <option key={st.id} value={st.id}>
-                      {st.fullName} ({st.className || st.rollNo})
-                    </option>
-                  ))}
-                </select>
+              {/* Student & Parent Identity Block */}
+              <div className="p-3.5 rounded-xl bg-[#f8fbf9] border border-[#dce4e0] space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Student (Name · ID · Grade) *
+                  </label>
+                  <select
+                    required
+                    disabled={Boolean(payingExisting)}
+                    value={remoteForm.studentId}
+                    onChange={(e) => {
+                      const st = students.find((s) => s.id === e.target.value);
+                      setRemoteForm({
+                        ...remoteForm,
+                        studentId: e.target.value,
+                        parentName: st?.parentName || remoteForm.parentName,
+                      });
+                    }}
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white disabled:bg-slate-50"
+                  >
+                    {students.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.fullName} — ID: {st.rollNo} — {st.className || st.classId}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {selectedRemoteStudent && (
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div className="p-2 rounded bg-white border border-slate-100">
+                      <div className="text-[10px] text-slate-500 uppercase">Student ID</div>
+                      <div className="font-mono font-bold text-[#0b3936]">
+                        {selectedRemoteStudent.rollNo}
+                      </div>
+                    </div>
+                    <div className="p-2 rounded bg-white border border-slate-100">
+                      <div className="text-[10px] text-slate-500 uppercase">Grade / Class</div>
+                      <div className="font-semibold text-[#0f2422]">
+                        {selectedRemoteStudent.className || selectedRemoteStudent.classId}
+                      </div>
+                    </div>
+                    <div className="p-2 rounded bg-white border border-slate-100">
+                      <div className="text-[10px] text-slate-500 uppercase">Student Name</div>
+                      <div className="font-semibold text-[#0f2422] truncate">
+                        {selectedRemoteStudent.fullName}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Parent / Guardian Name (Maqaa Maatii) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={140}
+                    placeholder="Full name of parent or guardian"
+                    value={remoteForm.parentName}
+                    onChange={(e) => setRemoteForm({ ...remoteForm, parentName: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+                  />
+                </div>
+              </div>
+
+              {/* Billing Period: Month, Semester, Year */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Month (Ji’a Kaffaltii) *
+                  </label>
+                  <select
+                    value={remoteForm.billingMonth}
+                    onChange={(e) =>
+                      setRemoteForm({ ...remoteForm, billingMonth: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+                  >
+                    {ETHIOPIAN_MONTHS.map((m) => (
+                      <option key={m.month} value={m.om}>
+                        {m.om} ({m.am})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Semester (Simisteera) *
+                  </label>
+                  <select
+                    value={remoteForm.semester}
+                    onChange={(e) => setRemoteForm({ ...remoteForm, semester: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+                  >
+                    {SEMESTER_OPTIONS.map((sem) => (
+                      <option key={sem} value={sem}>
+                        {sem}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Academic Year (Waggaa) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={40}
+                    value={remoteForm.academicYear}
+                    onChange={(e) =>
+                      setRemoteForm({ ...remoteForm, academicYear: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1048,31 +1522,57 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              {/* Admin-Configured School Bank Selection */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Payment Channel *
+                    School Bank Account Used *
                   </label>
-                  <select
-                    value={remoteForm.paymentMethod}
-                    onChange={(e) =>
-                      setRemoteForm({
-                        ...remoteForm,
-                        paymentMethod: e.target.value as PaymentMethod,
-                      })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
-                  >
-                    {REMOTE_METHODS.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
+                  {activeBanks.length > 0 ? (
+                    <select
+                      required
+                      value={remoteForm.bankAccountId}
+                      onChange={(e) => {
+                        const bank = activeBanks.find((b) => b.id === e.target.value);
+                        setRemoteForm({
+                          ...remoteForm,
+                          bankAccountId: e.target.value,
+                          paymentMethod: bank
+                            ? channelToPaymentMethod(bank.channelType)
+                            : remoteForm.paymentMethod,
+                        });
+                      }}
+                      className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+                    >
+                      <option value="">Select Admin School Bank</option>
+                      {activeBanks.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.bankName} — {b.accountNumber}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <select
+                      value={remoteForm.paymentMethod}
+                      onChange={(e) =>
+                        setRemoteForm({
+                          ...remoteForm,
+                          paymentMethod: e.target.value as PaymentMethod,
+                        })
+                      }
+                      className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+                    >
+                      {REMOTE_METHODS.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Payment Date *
+                    Payment Date ({formatEthiopianDate(remoteForm.paidDate, language)}) *
                   </label>
                   <input
                     type="date"
@@ -1099,14 +1599,54 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                 />
               </div>
 
+              {/* Upload Bank Receipt / Screenshot */}
+              <div className="p-3.5 rounded-xl bg-[#f6f8f7] border border-[#dce4e0] space-y-2">
+                <label className="block text-xs font-semibold text-[#0b3936]">
+                  Upload Payment Receipt Image (Suuraa Nagahee Upload Godhi) *
+                </label>
+                {isSafeImageDataUrl(remoteForm.receiptDataUrl) ? (
+                  <div className="relative rounded-xl overflow-hidden border border-[#dce4e0] bg-white">
+                    <img
+                      src={remoteForm.receiptDataUrl}
+                      alt="Bank transfer slip"
+                      className="w-full h-44 object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRemoteForm((prev) => ({ ...prev, receiptDataUrl: '' }))
+                      }
+                      className="absolute top-2 right-2 px-2.5 py-1 bg-slate-900/75 text-white text-xs rounded-lg"
+                    >
+                      Change Image
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex items-center justify-center gap-2 px-4 py-3 bg-white border border-dashed border-[#0d7c66]/50 rounded-lg text-xs font-semibold text-[#0b5546] cursor-pointer hover:bg-[#e8f5f1]">
+                    <Camera className="w-4 h-4 text-[#0d7c66]" />
+                    <span>
+                      {receiptBusy
+                        ? 'Compressing receipt photo...'
+                        : 'Upload Bank Slip / Mobile Transfer Screenshot'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleReceiptUpload(e, 'remote')}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Payer Name / Notes
+                  Additional Payer Notes
                 </label>
                 <input
                   type="text"
                   maxLength={300}
-                  placeholder="Sender name or phone used for transfer"
+                  placeholder="Sender phone number or extra details"
                   value={remoteForm.notes}
                   onChange={(e) => setRemoteForm({ ...remoteForm, notes: e.target.value })}
                   className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
@@ -1126,11 +1666,11 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || receiptBusy}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#0d7c66] rounded-lg hover:bg-[#0a6351]"
                 >
                   <Send className="w-4 h-4" />
-                  {saving ? 'Submitting...' : 'Submit for Verification'}
+                  {saving ? 'Submitting...' : 'Submit Payment & Receipt'}
                 </button>
               </div>
             </form>
@@ -1189,14 +1729,14 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
         </div>
       )}
 
-      {/* Receipt Modal */}
+      {/* Printable Official Fee Receipt Modal */}
       {receiptItem && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#e2e8e5] rounded-2xl max-w-md w-full p-6 shadow-lg print-reset">
+          <div className="bg-white border border-[#e2e8e5] rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-6 shadow-lg print-reset">
             <div className="flex items-start justify-between border-b border-[#e2e8e5] pb-4 mb-4">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-[#0d7c66]">
-                  Gefersa Academy · Fee Receipt
+                  Gefersa Academy · Official Fee Receipt
                 </div>
                 <h4 className="text-lg font-bold text-[#0f2422] font-heading mt-1">
                   {receiptItem.title}
@@ -1212,16 +1752,30 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
             </div>
             <div className="space-y-2.5 text-sm">
               <div className="flex justify-between">
-                <span className="text-slate-500">Student</span>
+                <span className="text-slate-500">Student Name</span>
                 <span className="font-semibold text-[#0f2422]">{receiptItem.studentName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Roll No.</span>
+                <span className="text-slate-500">Student ID / Roll No.</span>
                 <span className="font-mono text-slate-800">{receiptItem.rollNo || '—'}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Grade</span>
+                <span className="text-slate-500">Grade / Class</span>
                 <span className="text-slate-800">{receiptItem.className}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Parent / Guardian</span>
+                <span className="font-medium text-slate-800">
+                  {receiptItem.parentName || '—'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Month · Semester · Year</span>
+                <span className="text-slate-800">
+                  {[receiptItem.billingMonth, receiptItem.semester, receiptItem.academicYear]
+                    .filter(Boolean)
+                    .join(' · ') || '—'}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Amount</span>
@@ -1230,8 +1784,11 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Method</span>
-                <span className="text-slate-800">{receiptItem.paymentMethod || '—'}</span>
+                <span className="text-slate-500">Bank &amp; Account</span>
+                <span className="text-slate-800 text-right">
+                  {receiptItem.bankName || receiptItem.paymentMethod || '—'}
+                  {receiptItem.bankAccountNumber ? ` (${receiptItem.bankAccountNumber})` : ''}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Status</span>
@@ -1241,7 +1798,11 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Payment Date</span>
-                <span className="tabular-nums">{receiptItem.paidDate || '—'}</span>
+                <span className="tabular-nums text-right">
+                  {receiptItem.paidDate
+                    ? `${formatEthiopianDate(receiptItem.paidDate, language)} (${receiptItem.paidDate})`
+                    : '—'}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Reference</span>
@@ -1251,6 +1812,18 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
                 <div className="flex justify-between">
                   <span className="text-slate-500">Verified By</span>
                   <span className="text-emerald-700 font-medium">{receiptItem.verifiedByName}</span>
+                </div>
+              )}
+              {isSafeImageDataUrl(receiptItem.receiptDataUrl) && (
+                <div className="pt-3 border-t border-slate-100">
+                  <div className="text-xs font-semibold text-slate-600 mb-1.5">
+                    Attached Bank Transfer Slip / Nagahee
+                  </div>
+                  <img
+                    src={receiptItem.receiptDataUrl}
+                    alt="Attached receipt slip"
+                    className="w-full max-h-60 object-contain rounded-lg border border-slate-200 bg-slate-50"
+                  />
                 </div>
               )}
               {receiptItem.notes && (

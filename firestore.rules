@@ -382,9 +382,11 @@ service cloud.firestore {
     function isValidFeePayment(data) {
       return data.keys().hasAll(['studentId', 'classId', 'title', 'amount', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly([
-          'studentId', 'studentName', 'rollNo', 'classId', 'className',
-          'studentUserUid', 'parentUid', 'title', 'amount', 'currency',
-          'status', 'paymentMethod', 'paidDate', 'referenceNo', 'notes',
+          'studentId', 'studentName', 'rollNo', 'classId', 'className', 'parentName',
+          'studentUserUid', 'parentUid', 'title', 'billingMonth', 'semester', 'academicYear',
+          'amount', 'currency', 'status', 'paymentMethod',
+          'bankAccountId', 'bankName', 'bankAccountNumber',
+          'paidDate', 'referenceNo', 'receiptDataUrl', 'notes',
           'submittedByUid', 'submittedAt', 'verifiedByUid', 'verifiedByName', 'verifiedAt',
           'rejectionReason', 'createdBy', 'createdAt', 'updatedAt'
         ]) &&
@@ -393,15 +395,23 @@ service cloud.firestore {
         isValidOptString(data, 'rollNo', 40) &&
         isValidId(data.classId) &&
         isValidOptString(data, 'className', 80) &&
+        isValidOptString(data, 'parentName', 140) &&
         isValidOptString(data, 'studentUserUid', 128) &&
         isValidOptString(data, 'parentUid', 128) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isValidOptString(data, 'billingMonth', 40) &&
+        isValidOptString(data, 'semester', 40) &&
+        isValidOptString(data, 'academicYear', 40) &&
         data.amount is number && data.amount >= 0 && data.amount <= 1000000 &&
         isValidOptString(data, 'currency', 12) &&
         data.status in ['paid', 'unpaid', 'partial', 'pending_verification', 'rejected'] &&
         isValidOptString(data, 'paymentMethod', 40) &&
+        isValidOptString(data, 'bankAccountId', 128) &&
+        isValidOptString(data, 'bankName', 120) &&
+        isValidOptString(data, 'bankAccountNumber', 80) &&
         isValidOptString(data, 'paidDate', 30) &&
         isValidOptString(data, 'referenceNo', 80) &&
+        isValidOptString(data, 'receiptDataUrl', 450000) &&
         isValidOptString(data, 'notes', 300) &&
         isValidOptString(data, 'submittedByUid', 128) &&
         isValidOptTimestamp(data, 'submittedAt') &&
@@ -441,12 +451,16 @@ service cloud.firestore {
     function isValidTeacherSubmission(data) {
       return data.keys().hasAll(['submissionType', 'classId', 'studentCount', 'status', 'submittedBy', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly([
-          'submissionType', 'classId', 'className', 'studentCount', 'presentCount',
+          'submissionType', 'assessmentType', 'semester', 'classId', 'className',
+          'studentCount', 'presentCount',
           'examId', 'examName', 'subjectId', 'subjectName', 'marksCount', 'averageScore',
+          'fileName', 'fileMime', 'fileDataUrl', 'examBody',
           'notes', 'status', 'submittedBy', 'submittedByName',
           'reviewedBy', 'reviewedByName', 'reviewNotes', 'createdAt', 'updatedAt'
         ]) &&
-        data.submissionType in ['marks', 'roster_count', 'combined'] &&
+        data.submissionType in ['marks', 'roster_count', 'combined', 'exam_paper'] &&
+        isValidOptString(data, 'assessmentType', 40) &&
+        isValidOptString(data, 'semester', 40) &&
         isValidId(data.classId) &&
         isValidOptString(data, 'className', 80) &&
         data.studentCount is number && data.studentCount >= 0 && data.studentCount <= 1000 &&
@@ -457,6 +471,10 @@ service cloud.firestore {
         isValidOptString(data, 'subjectName', 100) &&
         isValidOptNumber(data, 'marksCount', 0, 1000) &&
         isValidOptNumber(data, 'averageScore', 0, 1000) &&
+        isValidOptString(data, 'fileName', 140) &&
+        isValidOptString(data, 'fileMime', 100) &&
+        isValidOptString(data, 'fileDataUrl', 450000) &&
+        isValidOptString(data, 'examBody', 15000) &&
         isValidOptString(data, 'notes', 500) &&
         data.status in ['submitted', 'approved', 'revision_requested'] &&
         isValidId(data.submittedBy) &&
@@ -551,6 +569,82 @@ service cloud.firestore {
         (!('showLogo' in data) || data.showLogo is bool) &&
         (!('showStampBox' in data) || data.showStampBox is bool) &&
         isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSchoolBankAccount(data) {
+      return data.keys().hasAll(['bankName', 'accountHolder', 'accountNumber', 'channelType', 'isActive', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'bankName', 'accountHolder', 'accountNumber', 'branchOrCode',
+          'channelType', 'isActive', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 120 &&
+        data.accountHolder is string && data.accountHolder.size() >= 1 && data.accountHolder.size() <= 140 &&
+        data.accountNumber is string && data.accountNumber.size() >= 1 && data.accountNumber.size() <= 80 &&
+        isValidOptString(data, 'branchOrCode', 80) &&
+        data.channelType in ['CBE', 'Telebirr', 'Awash', 'Coop Bank', 'Abyssinia', 'Cash', 'Other'] &&
+        data.isActive is bool &&
+        isValidOptString(data, 'notes', 300) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFinanceTransaction(data) {
+      return data.keys().hasAll(['type', 'category', 'title', 'amount', 'txDate', 'recordedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'type', 'category', 'title', 'amount', 'currency', 'txDate',
+          'ethiopianMonth', 'ethiopianYear', 'bankAccountId', 'bankAccountName',
+          'paymentMethod', 'referenceNo', 'partyName', 'notes',
+          'recordedBy', 'recordedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.type in ['income', 'expense'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+        isValidOptString(data, 'currency', 12) &&
+        data.txDate is string && data.txDate.size() >= 4 && data.txDate.size() <= 30 &&
+        isValidOptString(data, 'ethiopianMonth', 40) &&
+        isValidOptNumber(data, 'ethiopianYear', 1900, 2200) &&
+        isValidOptString(data, 'bankAccountId', 128) &&
+        isValidOptString(data, 'bankAccountName', 120) &&
+        isValidOptString(data, 'paymentMethod', 40) &&
+        isValidOptString(data, 'referenceNo', 80) &&
+        isValidOptString(data, 'partyName', 140) &&
+        isValidOptString(data, 'notes', 300) &&
+        isValidId(data.recordedBy) &&
+        isValidOptString(data, 'recordedByName', 120) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudentIdCardRequest(data) {
+      return data.keys().hasAll(['studentId', 'applicantUid', 'rollNo', 'fullName', 'classId', 'academicYear', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'studentId', 'applicantUid', 'rollNo', 'fullName', 'classId', 'className',
+          'dob', 'bloodGroup', 'gender', 'parentName', 'parentPhone', 'address',
+          'academicYear', 'photoDataUrl', 'status', 'reviewNotes',
+          'approvedBy', 'approvedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        isValidId(data.applicantUid) &&
+        data.rollNo is string && data.rollNo.size() >= 1 && data.rollNo.size() <= 40 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 180 &&
+        isValidId(data.classId) &&
+        isValidOptString(data, 'className', 80) &&
+        isValidOptString(data, 'dob', 30) &&
+        isValidOptString(data, 'bloodGroup', 15) &&
+        (!('gender' in data) || data.gender in ['Male', 'Female', 'Other']) &&
+        isValidOptString(data, 'parentName', 140) &&
+        isValidOptString(data, 'parentPhone', 30) &&
+        isValidOptString(data, 'address', 250) &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 40 &&
+        isValidOptString(data, 'photoDataUrl', 450000) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isValidOptString(data, 'reviewNotes', 300) &&
+        isValidOptString(data, 'approvedBy', 128) &&
+        isValidOptString(data, 'approvedByName', 120) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -869,8 +963,11 @@ service cloud.firestore {
           (
             (isAdmin() || isFinance()) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'amount', 'currency', 'status', 'paymentMethod', 'paidDate',
-              'referenceNo', 'notes', 'studentUserUid', 'parentUid',
+              'title', 'amount', 'currency', 'status', 'paymentMethod',
+              'bankAccountId', 'bankName', 'bankAccountNumber',
+              'billingMonth', 'semester', 'academicYear', 'parentName',
+              'paidDate', 'referenceNo', 'receiptDataUrl', 'notes',
+              'studentUserUid', 'parentUid',
               'verifiedByUid', 'verifiedByName', 'verifiedAt', 'rejectionReason', 'updatedAt'
             ])
           ) ||
@@ -882,7 +979,9 @@ service cloud.firestore {
             incoming().submittedByUid == request.auth.uid &&
             incoming().amount == existing().amount &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'paymentMethod', 'paidDate', 'referenceNo', 'notes',
+              'status', 'paymentMethod', 'bankAccountId', 'bankName', 'bankAccountNumber',
+              'billingMonth', 'semester', 'academicYear', 'parentName',
+              'paidDate', 'referenceNo', 'receiptDataUrl', 'notes',
               'submittedByUid', 'submittedAt', 'rejectionReason', 'updatedAt'
             ])
           )
@@ -1025,6 +1124,96 @@ service cloud.firestore {
           'updatedAt'
         ]);
       allow delete: if isValidId(letterId) && isAdmin();
+    }
+
+    match /school_bank_accounts/{accountId} {
+      allow get: if isValidId(accountId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(accountId) && isValidSchoolBankAccount(incoming()) &&
+        (isAdmin() || isFinance()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(accountId) && isValidSchoolBankAccount(incoming()) &&
+        (isAdmin() || isFinance()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'bankName', 'accountHolder', 'accountNumber', 'branchOrCode',
+          'channelType', 'isActive', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(accountId) && (isAdmin() || isFinance());
+    }
+
+    match /finance_transactions/{txId} {
+      allow get: if isValidId(txId) && (isAdmin() || isFinance());
+      allow list: if isAdmin() || isFinance();
+      allow create: if isValidId(txId) && isValidFinanceTransaction(incoming()) &&
+        (isAdmin() || isFinance()) &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(txId) && isValidFinanceTransaction(incoming()) &&
+        (isAdmin() || isFinance()) &&
+        incoming().recordedBy == existing().recordedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'type', 'category', 'title', 'amount', 'currency', 'txDate',
+          'ethiopianMonth', 'ethiopianYear', 'bankAccountId', 'bankAccountName',
+          'paymentMethod', 'referenceNo', 'partyName', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(txId) && (isAdmin() || isFinance());
+    }
+
+    match /id_card_requests/{cardId} {
+      allow get: if isValidId(cardId) && (
+        isStaff() || (isActiveUser() && resource.data.applicantUid == request.auth.uid)
+      );
+      allow list: if isStaff() || (isActiveUser() && resource.data.applicantUid == request.auth.uid);
+      allow create: if isValidId(cardId) && isValidStudentIdCardRequest(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        (
+          (
+            isStaff() &&
+            incoming().status in ['pending', 'approved']
+          ) ||
+          (
+            isActiveUser() &&
+            incoming().applicantUid == request.auth.uid &&
+            incoming().status == 'pending' &&
+            exists(/databases/$(database)/documents/students/$(incoming().studentId))
+          )
+        );
+      allow update: if isValidId(cardId) && isValidStudentIdCardRequest(incoming()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isStaff() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'rollNo', 'fullName', 'classId', 'className', 'dob', 'bloodGroup',
+              'gender', 'parentName', 'parentPhone', 'address', 'academicYear',
+              'photoDataUrl', 'status', 'reviewNotes', 'approvedBy', 'approvedByName', 'updatedAt'
+            ])
+          ) ||
+          (
+            isActiveUser() &&
+            existing().applicantUid == request.auth.uid &&
+            existing().status != 'approved' &&
+            incoming().status == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'rollNo', 'fullName', 'classId', 'className', 'dob', 'bloodGroup',
+              'gender', 'parentName', 'parentPhone', 'address', 'academicYear',
+              'photoDataUrl', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(cardId) && (
+        isAdmin() ||
+        (isActiveUser() && existing().applicantUid == request.auth.uid && existing().status == 'pending')
+      );
     }
   }
 }

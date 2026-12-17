@@ -6,12 +6,14 @@ import {
   ClipboardCheck,
   CreditCard,
   Download,
+  Eye,
   FileText,
   MessageSquare,
   Printer,
   Send,
   ShieldCheck,
   Trash2,
+  Upload,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -21,6 +23,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useSchoolData } from '../../context/SchoolDataContext';
 import {
   VALIDATION_LIMITS,
+  type AssessmentKind,
   type NavSection,
   type SupportRequest,
   type TeacherSubmission,
@@ -47,8 +50,10 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
   const [activeTab, setActiveTab] = useState<'academic' | 'roster' | 'finance' | 'staff'>('academic');
   const [statusFilter, setStatusFilter] = useState<'all' | 'submitted' | 'approved' | 'revision_requested'>('all');
   const [classFilter, setClassFilter] = useState('all');
+  const [submissionKindFilter, setSubmissionKindFilter] = useState<'all' | 'exam_paper' | 'assessments'>('all');
   const [inboxRoleFilter, setInboxRoleFilter] = useState<'all' | 'parent' | 'teacher' | 'finance'>('all');
   const [reviewingItem, setReviewingItem] = useState<TeacherSubmission | null>(null);
+  const [inspectingExamDoc, setInspectingExamDoc] = useState<TeacherSubmission | null>(null);
   const [reviewNotesInput, setReviewNotesInput] = useState('');
   const [replyingSupport, setReplyingSupport] = useState<SupportRequest | null>(null);
   const [supportReplyInput, setSupportReplyInput] = useState('');
@@ -90,9 +95,11 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
     return teacherSubmissions.filter((s) => {
       if (statusFilter !== 'all' && s.status !== statusFilter) return false;
       if (classFilter !== 'all' && s.classId !== classFilter) return false;
+      if (submissionKindFilter === 'exam_paper' && s.submissionType !== 'exam_paper') return false;
+      if (submissionKindFilter === 'assessments' && s.submissionType === 'exam_paper') return false;
       return true;
     });
-  }, [teacherSubmissions, statusFilter, classFilter]);
+  }, [teacherSubmissions, statusFilter, classFilter, submissionKindFilter]);
 
   const filteredSupportRequests = useMemo(() => {
     return supportRequests.filter((r) => {
@@ -205,13 +212,13 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
           <div>
             <h2 className="text-lg font-bold font-heading">
               {language === 'om'
-                ? 'Wiirtuu Gabaasaalee Adimiinii (Admin Reports Hub)'
-                : 'Administration Reports & Governance Hub'}
+                ? 'Wiirtuu Gabaasaalee Adimiinii & Reejistraara'
+                : 'Admin & Registrar Reports and Exam Hub'}
             </h2>
             <p className="text-xs text-emerald-100/90 mt-1 max-w-2xl">
               {language === 'om'
-                ? 'Gabaasaaleen barsiisotaa, hojjettoota faayinaansii, hordoffii barattootaa fi galmeewwan hundi kutaa Adimiinii kana keessatti to’atamu.'
-                : 'Centralized institutional inbox for teacher mark & count submissions, KG-1–Grade 8 attendance rosters, finance audits, and staff operational reports.'}
+                ? 'Qormaata qophaa’an (Docs), qabxii yeroo yeroo (Test, Mid, Assignment, Final), baay’ina barattootaa fi gabaasaaleen hundi kutaa Admin & Reejistraara kana keessatti to’atamu.'
+                : 'Centralized Admin & Registrar hub for teacher exam paper docs, periodic assessments (Test, Mid Exam, Assignment, Final Exam), rosters, and finance audits.'}
             </p>
           </div>
         </div>
@@ -352,13 +359,28 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
           <div className="px-5 py-4 border-b border-[#e2e8e5] bg-[#f6f8f7] flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-[#0b3936] font-heading">
-                Teacher Marks &amp; Student Count Reports
+                {language === 'om'
+                  ? 'Qabxii Yeroo Yeroo, Qormaata (Docs) & Baay’ina Kutaa'
+                  : 'Teacher Marks, Exam Paper Docs & Count Submissions'}
               </h3>
               <p className="text-xs text-slate-500">
-                Review class student counts and exam averages submitted by teachers.
+                {language === 'om'
+                  ? 'Test, Mid Exam, Assignment, Final Exam fi waraqaa qormaataa barsiisonni ergan madaalaa.'
+                  : 'Review continuous assessments (Test, Mid, Assignment, Final) and prepared exam paper docs from teachers.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 no-print">
+              <select
+                value={submissionKindFilter}
+                onChange={(e) =>
+                  setSubmissionKindFilter(e.target.value as 'all' | 'exam_paper' | 'assessments')
+                }
+                className="px-3 py-1.5 text-xs border border-[#dce4e0] rounded-lg bg-white"
+              >
+                <option value="all">{language === 'om' ? 'Gosa Hunda' : 'All Submissions'}</option>
+                <option value="exam_paper">{language === 'om' ? 'Waraqaa Qormaataa (Docs)' : 'Exam Paper Docs'}</option>
+                <option value="assessments">{language === 'om' ? 'Qabxii & Baay’ina' : 'Marks & Roster Counts'}</option>
+              </select>
               <select
                 value={classFilter}
                 onChange={(e) => setClassFilter(e.target.value)}
@@ -394,10 +416,10 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
                 <tr className="border-b border-[#e2e8e5] bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   <th className="py-3 px-4">Teacher</th>
                   <th className="py-3 px-4">Grade</th>
-                  <th className="py-3 px-4">Student Count</th>
-                  <th className="py-3 px-4">Report Details</th>
+                  <th className="py-3 px-4">Type / Count</th>
+                  <th className="py-3 px-4">Assessment / Exam Doc Details</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right no-print">Admin Action</th>
+                  <th className="py-3 px-4 text-right no-print">Admin &amp; Registrar Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -421,23 +443,61 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
                       <td className="py-3 px-4 font-medium text-slate-800">
                         {subm.className || subm.classId}
                       </td>
-                      <td className="py-3 px-4 tabular-nums font-semibold text-[#0b3936]">
-                        {subm.studentCount} students
-                        {typeof subm.presentCount === 'number'
-                          ? ` (${subm.presentCount} present)`
-                          : ''}
+                      <td className="py-3 px-4 text-xs">
+                        {subm.assessmentType && (
+                          <div className="font-bold text-[#0d7c66]">
+                            {subm.assessmentType}
+                          </div>
+                        )}
+                        {subm.semester && (
+                          <div className="text-slate-500">{subm.semester}</div>
+                        )}
+                        <div className="tabular-nums font-semibold text-[#0b3936]">
+                          {subm.studentCount} students
+                          {typeof subm.presentCount === 'number'
+                            ? ` (${subm.presentCount} present)`
+                            : ''}
+                        </div>
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-600">
-                        {subm.subjectName ? (
+                        {subm.subjectName || subm.examName ? (
                           <div>
-                            <span className="font-semibold text-slate-800">{subm.subjectName}</span>
+                            <span className="font-semibold text-slate-800">
+                              {subm.subjectName || 'Subject'}
+                            </span>
                             {subm.examName ? ` · ${subm.examName}` : ''}
-                            <div className="tabular-nums text-slate-500">
-                              {subm.marksCount || 0} marks · Avg: {subm.averageScore ?? '—'}%
-                            </div>
+                            {subm.submissionType !== 'exam_paper' && (
+                              <div className="tabular-nums text-slate-500">
+                                {subm.marksCount || 0} marks · Avg: {subm.averageScore ?? '—'}%
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <span>Class roster count report</span>
+                        )}
+                        {(subm.fileDataUrl || subm.examBody) && (
+                          <div className="flex flex-wrap items-center gap-2 mt-1">
+                            {subm.examBody && (
+                              <button
+                                type="button"
+                                onClick={() => setInspectingExamDoc(subm)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#e8f5f1] text-[#0b5546] font-semibold hover:bg-[#d5ede5]"
+                              >
+                                <Eye className="w-3 h-3" />
+                                {language === 'om' ? 'Qormaata Dubbisi' : 'Read Exam Doc'}
+                              </button>
+                            )}
+                            {subm.fileDataUrl && (
+                              <a
+                                href={subm.fileDataUrl}
+                                download={subm.fileName || 'exam_paper_doc'}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold hover:bg-amber-100"
+                              >
+                                <Download className="w-3 h-3" />
+                                {subm.fileName || 'Download File'}
+                              </a>
+                            )}
+                          </div>
                         )}
                         {subm.notes && <div className="text-slate-500 mt-0.5">{subm.notes}</div>}
                         {subm.reviewNotes && (
@@ -994,6 +1054,72 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
           </div>
         </div>
       )}
+      {/* Read Exam Paper Doc Modal */}
+      {inspectingExamDoc && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 no-print">
+          <div className="bg-white border border-[#e2e8e5] rounded-2xl max-w-2xl w-full p-6 shadow-xl space-y-4 max-h-[85vh] flex flex-col">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <div className="text-xs font-semibold text-[#0d7c66]">
+                  {inspectingExamDoc.assessmentType || 'Exam Paper'} · {inspectingExamDoc.semester || 'Academic'} · {inspectingExamDoc.className || inspectingExamDoc.classId}
+                </div>
+                <h3 className="text-lg font-bold text-[#0b3936] font-heading mt-0.5">
+                  {inspectingExamDoc.subjectName || ''} — {inspectingExamDoc.examName || 'Exam Document'}
+                </h3>
+                <div className="text-xs text-slate-500">
+                  Prepared by {inspectingExamDoc.submittedByName || 'Teacher'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectingExamDoc(null)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto bg-[#f6f8f7] border border-[#dce4e0] rounded-xl p-4 text-sm text-slate-800 whitespace-pre-wrap leading-relaxed font-sans">
+              {inspectingExamDoc.examBody || 'No inline text provided.'}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              {inspectingExamDoc.fileDataUrl ? (
+                <a
+                  href={inspectingExamDoc.fileDataUrl}
+                  download={inspectingExamDoc.fileName || 'exam_paper_doc'}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold rounded-lg hover:bg-amber-100"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download Attachment ({inspectingExamDoc.fileName || 'File'})
+                </a>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                {inspectingExamDoc.status !== 'approved' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleApproveSubmission(inspectingExamDoc);
+                      setInspectingExamDoc(null);
+                    }}
+                    className="inline-flex items-center gap-1 px-4 py-2 bg-[#0d7c66] text-white text-xs font-semibold rounded-lg hover:bg-[#0a6351]"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Approve Exam Doc
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setInspectingExamDoc(null)}
+                  className="px-4 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1056,7 +1182,7 @@ const STAFF_REQUEST_CATEGORIES = [
 
 export function SubmitReportToAdminModule() {
   const { user, userProfile, effectiveRole, language } = useAuth();
-  const { classes, students, teacherSubmissions, supportRequests } = useSchoolData();
+  const { classes, students, subjects, teacherSubmissions, supportRequests } = useSchoolData();
 
   const isParent = effectiveRole === 'parent';
   const isFinance = effectiveRole === 'finance';
@@ -1065,6 +1191,21 @@ export function SubmitReportToAdminModule() {
   const [selectedClassId, setSelectedClassId] = useState(classes[0]?.id || 'cls_kg1');
   const [classNotes, setClassNotes] = useState('');
   const [sendingClass, setSendingClass] = useState(false);
+
+  // Teacher Exam Paper & Continuous Assessment Doc Form State
+  const [examClassId, setExamClassId] = useState(classes[0]?.id || 'cls_kg1');
+  const [examAssessmentType, setExamAssessmentType] = useState<AssessmentKind>('Test');
+  const [examSemester, setExamSemester] = useState<'Semester 1' | 'Semester 2'>('Semester 1');
+  const [examSubjectName, setExamSubjectName] = useState('');
+  const [examDocTitle, setExamDocTitle] = useState('');
+  const [examMarksCount, setExamMarksCount] = useState(0);
+  const [examAverageScore, setExamAverageScore] = useState(0);
+  const [examBody, setExamBody] = useState('');
+  const [examFileName, setExamFileName] = useState('');
+  const [examFileMime, setExamFileMime] = useState('');
+  const [examFileDataUrl, setExamFileDataUrl] = useState('');
+  const [examError, setExamError] = useState<string | null>(null);
+  const [sendingExamDoc, setSendingExamDoc] = useState(false);
 
   const defaultReportType = isParent
     ? PARENT_REQUEST_CATEGORIES[0].value
@@ -1088,6 +1229,11 @@ export function SubmitReportToAdminModule() {
     [students, selectedClassId]
   );
 
+  const examClassSubjects = useMemo(
+    () => subjects.filter((s) => s.classId === examClassId),
+    [subjects, examClassId]
+  );
+
   const myClassSubmissions = useMemo(
     () =>
       user
@@ -1101,6 +1247,104 @@ export function SubmitReportToAdminModule() {
     [supportRequests, user]
   );
 
+  const handleExamFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setExamError(null);
+    if (file.size > 310 * 1024) {
+      setExamError(
+        language === 'om'
+          ? 'Faayiliin 300 KB caaleera. Maaloo faayilii xiqqaataa (PDF/Word/Text) filadhu.'
+          : 'File exceeds 300 KB database limit. Please attach a smaller PDF/DOCX/TXT or paste exam text below.'
+      );
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (dataUrl.length > 440000) {
+        setExamError('Encoded file exceeds 440 KB storage limit.');
+        return;
+      }
+      setExamFileName(file.name.slice(0, 140));
+      setExamFileMime((file.type || 'application/octet-stream').slice(0, 100));
+      setExamFileDataUrl(dataUrl);
+    };
+    reader.onerror = () => setExamError('Could not read selected file.');
+    reader.readAsDataURL(file);
+  };
+
+  const handleSendExamDocToAdminRegistrar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !examClassId) return;
+    setExamError(null);
+    setBanner(null);
+
+    if (!examDocTitle.trim()) {
+      setExamError(
+        language === 'om'
+          ? 'Maaloo mata-duree qormaataa ykn doc barreessi.'
+          : 'Please enter an Exam / Document title.'
+      );
+      return;
+    }
+
+    if (!examFileDataUrl && !examBody.trim() && examMarksCount <= 0) {
+      setExamError(
+        language === 'om'
+          ? 'Waraqaa qormaataa ol-kaa’i (Upload), gaaffilee barreessi, ykn lakkoofsa qabxii galchi.'
+          : 'Attach an exam document, paste exam questions, or enter assessment mark summary.'
+      );
+      return;
+    }
+
+    const cls = classes.find((c) => c.id === examClassId);
+    const enrolled = students.filter((s) => s.classId === examClassId).length;
+    const isDoc = Boolean(examFileDataUrl || examBody.trim());
+
+    setSendingExamDoc(true);
+    try {
+      await setDoc(doc(db, 'teacher_submissions', generateDocId('subm')), {
+        submissionType: isDoc ? 'exam_paper' : 'marks',
+        assessmentType: examAssessmentType,
+        semester: examSemester,
+        classId: examClassId,
+        className: cls?.name || '',
+        studentCount: enrolled,
+        examName: examDocTitle.trim().slice(0, 120),
+        subjectName: (examSubjectName || examClassSubjects[0]?.name || 'General').slice(0, 100),
+        marksCount: Math.max(0, Number(examMarksCount) || 0),
+        averageScore: Math.max(0, Math.min(1000, Number(examAverageScore) || 0)),
+        ...(examFileName ? { fileName: examFileName } : {}),
+        ...(examFileMime ? { fileMime: examFileMime } : {}),
+        ...(examFileDataUrl ? { fileDataUrl: examFileDataUrl } : {}),
+        ...(examBody.trim() ? { examBody: examBody.trim().slice(0, 15000) } : {}),
+        notes: `${examAssessmentType} · ${examSemester}`,
+        status: 'submitted',
+        submittedBy: user.uid,
+        submittedByName: (userProfile?.displayName || 'Teacher').slice(0, 120),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setExamDocTitle('');
+      setExamBody('');
+      setExamFileName('');
+      setExamFileMime('');
+      setExamFileDataUrl('');
+      setExamMarksCount(0);
+      setExamAverageScore(0);
+      setBanner(
+        language === 'om'
+          ? `${examAssessmentType} (${examSemester}) fi waraqaan qormaataa gara Admin & Reejistraaraatti ergameera.`
+          : `Submitted ${examAssessmentType} (${examSemester}) document for ${cls?.name || examClassId} to Admin & Registrar.`
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'teacher_submissions');
+    } finally {
+      setSendingExamDoc(false);
+    }
+  };
+
   const handleSendClassCount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !selectedClassId) return;
@@ -1110,6 +1354,7 @@ export function SubmitReportToAdminModule() {
     try {
       await setDoc(doc(db, 'teacher_submissions', generateDocId('subm')), {
         submissionType: 'roster_count',
+        assessmentType: 'Roster Count',
         classId: selectedClassId,
         className: cls?.name || '',
         studentCount: classStudentCount,
@@ -1123,8 +1368,8 @@ export function SubmitReportToAdminModule() {
       setClassNotes('');
       setBanner(
         language === 'om'
-          ? `Gabaasni baay’ina barattootaa ${cls?.name || ''} gara Adimiiniitti ergameera.`
-          : `Sent ${cls?.name || 'class'} student count report (${classStudentCount} students) to the Admin Reports Hub.`
+          ? `Gabaasni baay’ina barattootaa ${cls?.name || ''} gara Admin & Reejistraaraatti ergameera.`
+          : `Sent ${cls?.name || 'class'} student count report (${classStudentCount} students) to Admin & Registrar.`
       );
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'teacher_submissions');
@@ -1159,11 +1404,11 @@ export function SubmitReportToAdminModule() {
       setBanner(
         language === 'om'
           ? isParent
-            ? 'Ergaan ykn gaaffiin keessan gara Kutaa Adimiiniitti sirriitti ergameera.'
-            : 'Gabaasni keessan gara Kutaa Adimiiniitti ergameera.'
+            ? 'Ergaan ykn gaaffiin keessan gara Kutaa Admin & Reejistraaraatti sirriitti ergameera.'
+            : 'Gabaasni keessan gara Kutaa Admin & Reejistraaraatti ergameera.'
           : isParent
-            ? 'Your message has been delivered to School Administration.'
-            : 'Your report has been delivered to the Administration Portal.'
+            ? 'Your message has been delivered to School Administration & Registrar.'
+            : 'Your report has been delivered to the Administration & Registrar Portal.'
       );
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'support_requests');
@@ -1178,20 +1423,20 @@ export function SubmitReportToAdminModule() {
         <h2 className="text-base font-bold text-[#0b3936] font-heading">
           {isParent
             ? language === 'om'
-              ? 'Ergaa fi Gaaffii Maatii Gara Adimiiniitti Ergi'
-              : 'Send Parent Request or Message to School Admin'
+              ? 'Ergaa fi Gaaffii Maatii Gara Admin & Reejistraaraatti Ergi'
+              : 'Send Parent Request or Message to School Admin & Registrar'
             : language === 'om'
-              ? 'Gabaasaa fi Ergaa Gara Kutaa Adimiiniitti Ergi'
-              : 'Send Report to School Administration'}
+              ? 'Qormaata (Docs), Qabxii Yeroo Yeroo & Gabaasa Admin & Reejistraaraaf Ergi'
+              : 'Send Exam Docs, Continuous Assessments & Reports to Admin & Registrar'}
         </h2>
         <p className="text-xs text-slate-600 mt-1">
           {isParent
             ? language === 'om'
               ? 'Beeksisa hafuu barataa, gaaffii qabxii, dhimmoota kaffaltii ykn yaada bulchaa mana barumsaatiif ergaa; deebii Adimiiniis asirratti hordofaa.'
-              : 'Send absence notes, academic questions, fee inquiries, or feedback directly to School Administration and track Admin replies here.'
+              : 'Send absence notes, academic questions, fee inquiries, or feedback directly to School Administration & Registrar.'
             : language === 'om'
-              ? 'Gabaasaaleen kutaa, baay’ina barattootaa fi dhimmoota barnootaa gara kutaa Adimiiniitti ergamu; deebii Adimiiniis asirraa hordoftu.'
-              : 'Submit class counts, academic updates, or operational reports directly to the Admin Reports Hub. Only your own submitted reports are visible here.'}
+              ? 'Barsiisonni qormaata qopheessan (Docs), qabxii Test/Mid/Assignment/Final fi gabaasa kutaa kallattiin Admin & Reejistraaraaf erguu danda’u.'
+              : 'Teachers can submit prepared exam documents (PDF/Word/text), periodic assessments (Test, Mid Exam, Assignment, Final Exam), and class reports to Admin & Registrar.'}
         </p>
       </div>
 
@@ -1202,6 +1447,221 @@ export function SubmitReportToAdminModule() {
             ×
           </button>
         </div>
+      )}
+
+      {isTeacherOrAdmin && (
+        <form
+          onSubmit={handleSendExamDocToAdminRegistrar}
+          className="bg-white border-2 border-[#0d7c66]/25 rounded-2xl p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2">
+              <FileText className="w-5 h-5 text-[#0d7c66]" />
+              <div>
+                <h3 className="text-sm font-bold text-[#0b3936] font-heading">
+                  {language === 'om'
+                    ? 'Waraqaa Qormaataa (Docs) & Qabxii Yeroo Yeroo Gara Admin & Reejistraaraatti Ergi'
+                    : 'Submit Prepared Exam Docs & Continuous Assessment to Admin & Registrar'}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {language === 'om'
+                    ? 'Qormaata qopheessite (Test, Mid Exam, Assignment, Final Exam) bifa Doc/PDF ykn barruun gara Admin & Reejistraaraatti ergi.'
+                    : 'Upload prepared exam papers (.pdf/.doc/.docx/.txt) or paste exam questions and mark summaries.'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {examError && (
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+              {examError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {language === 'om' ? 'Kutaa *' : 'Grade / Class *'}
+              </label>
+              <select
+                value={examClassId}
+                onChange={(e) => setExamClassId(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+              >
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {language === 'om' ? 'Gosa Qormaataa *' : 'Assessment Category *'}
+              </label>
+              <select
+                value={examAssessmentType}
+                onChange={(e) => setExamAssessmentType(e.target.value as AssessmentKind)}
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+              >
+                <option value="Test">Test</option>
+                <option value="Mid Exam">Mid Exam</option>
+                <option value="Assignment">Assignment</option>
+                <option value="Final Exam">Final Exam</option>
+                <option value="Exam Paper">Exam Paper (Docs)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {language === 'om' ? 'Simisteera *' : 'Semester *'}
+              </label>
+              <select
+                value={examSemester}
+                onChange={(e) => setExamSemester(e.target.value as 'Semester 1' | 'Semester 2')}
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+              >
+                <option value="Semester 1">Semester 1</option>
+                <option value="Semester 2">Semester 2</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {language === 'om' ? 'Gosa Barnootaa' : 'Subject'}
+              </label>
+              <input
+                type="text"
+                list="exam-subject-suggestions"
+                maxLength={100}
+                value={examSubjectName}
+                onChange={(e) => setExamSubjectName(e.target.value)}
+                placeholder={examClassSubjects[0]?.name || 'e.g. Afaan Oromo / Math'}
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
+              />
+              <datalist id="exam-subject-suggestions">
+                {examClassSubjects.map((s) => (
+                  <option key={s.id} value={s.name} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {language === 'om' ? 'Mata-duree Qormaataa / Doc *' : 'Exam Paper / Report Title *'}
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={120}
+                value={examDocTitle}
+                onChange={(e) => setExamDocTitle(e.target.value)}
+                placeholder="e.g. Grade 5 Math Mid Exam Paper"
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {language === 'om' ? 'Baay’ina Barattoota Qoramanii (Filannoo)' : 'Students Assessed (Optional)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={1000}
+                value={examMarksCount}
+                onChange={(e) => setExamMarksCount(Number(e.target.value) || 0)}
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {language === 'om' ? 'Giddugaleessa Qabxii % (Filannoo)' : 'Class Average % (Optional)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step="0.1"
+                value={examAverageScore}
+                onChange={(e) => setExamAverageScore(Number(e.target.value) || 0)}
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {language === 'om'
+                  ? 'Faayilii Qormaataa (PDF/Word/TXT/Suuraa ≤ 300 KB)'
+                  : 'Attach Exam Document (PDF/Word/TXT/Image ≤ 300 KB)'}
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#f6f8f7] border border-dashed border-[#0d7c66]/50 rounded-lg text-xs font-semibold text-[#0b3936] cursor-pointer hover:bg-[#e8f5f1]">
+                  <Upload className="w-4 h-4 text-[#0d7c66]" />
+                  <span>{examFileName || (language === 'om' ? 'Doc Qormaataa Filadhu' : 'Choose Exam File')}</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.txt,.csv,image/*"
+                    onChange={handleExamFileUpload}
+                    className="hidden"
+                  />
+                </label>
+                {examFileName && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExamFileName('');
+                      setExamFileMime('');
+                      setExamFileDataUrl('');
+                    }}
+                    className="text-xs text-rose-600 hover:underline"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {language === 'om'
+                  ? 'Ykn Gaaffilee Qormaataa Asitti Barreessi (Docs Text)'
+                  : 'Or Paste / Write Exam Questions Directly'}
+              </label>
+              <textarea
+                rows={3}
+                maxLength={15000}
+                value={examBody}
+                onChange={(e) => setExamBody(e.target.value)}
+                placeholder="1. ...&#10;2. ..."
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={sendingExamDoc}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0d7c66] text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-[#0a6351] disabled:opacity-50"
+            >
+              <Send className="w-4 h-4" />
+              {sendingExamDoc
+                ? language === 'om'
+                  ? 'Ergaa jira...'
+                  : 'Submitting...'
+                : language === 'om'
+                  ? 'Qormaata Gara Admin & Reejistraaraatti Ergi'
+                  : 'Submit Exam Doc to Admin & Registrar'}
+            </button>
+          </div>
+        </form>
       )}
 
       <div className={`grid grid-cols-1 ${isTeacherOrAdmin ? 'lg:grid-cols-2' : ''} gap-6`}>
@@ -1453,7 +1913,7 @@ export function SubmitReportToAdminModule() {
                   <div key={s.id} className="py-3 first:pt-0 last:pb-0">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-[#0f2422]">
-                        {s.className || s.classId} · {s.studentCount} {language === 'om' ? 'barattoota' : 'students'}
+                        {s.className || s.classId} · {s.assessmentType || s.submissionType.replace('_', ' ')} ({s.studentCount} {language === 'om' ? 'barattoota' : 'students'})
                       </span>
                       <span
                         className={`text-xs font-semibold capitalize ${
@@ -1467,9 +1927,17 @@ export function SubmitReportToAdminModule() {
                         {s.status.replace('_', ' ')}
                       </span>
                     </div>
-                    {s.subjectName && (
+                    {(s.subjectName || s.examName) && (
                       <div className="text-xs text-slate-600 mt-0.5">
-                        {s.subjectName} · {s.marksCount || 0} marks (Avg {s.averageScore ?? '—'}%)
+                        {s.subjectName ? `${s.subjectName} · ` : ''}
+                        {s.examName || ''}
+                        {s.semester ? ` (${s.semester})` : ''}
+                        {s.submissionType !== 'exam_paper' ? ` · ${s.marksCount || 0} marks (Avg ${s.averageScore ?? '—'}%)` : ''}
+                      </div>
+                    )}
+                    {s.fileName && (
+                      <div className="text-[11px] text-[#0d7c66] font-medium mt-0.5">
+                        Doc: {s.fileName}
                       </div>
                     )}
                     {s.reviewNotes && (

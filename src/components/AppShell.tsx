@@ -17,6 +17,8 @@ import {
   Globe,
   GraduationCap,
   History,
+  IdCard,
+  Landmark,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -35,6 +37,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { NAV_LABELS, ROLE_LABELS, UI_COPY } from '../i18n/translations';
+import { getEthiopianClock } from '../lib/ethiopianCalendar';
 import type { NavSection, UserRole } from '../types/school';
 import { BrandLogo } from './BrandLogo';
 
@@ -89,9 +92,11 @@ export function AppShell({
   const isAdminPortal = effectiveRole === 'admin';
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    const timer = window.setInterval(() => setNow(new Date()), 1_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const ethClock = useMemo(() => getEthiopianClock(now, language), [now, language]);
 
   const navGroups: NavGroup[] = useMemo(() => {
     if (isAdminPortal) {
@@ -111,6 +116,7 @@ export function AppShell({
           items: [
             { id: 'students', icon: GraduationCap, roles: ['admin'] },
             { id: 'registration_requests', icon: UserPlus, roles: ['admin'] },
+            { id: 'id_cards', icon: IdCard, roles: ['admin'] },
             { id: 'parents', icon: UserCheck, roles: ['admin'] },
             { id: 'teachers', icon: Users, roles: ['admin'] },
             { id: 'import_history', icon: History, roles: ['admin'] },
@@ -119,7 +125,10 @@ export function AppShell({
         {
           id: 'fees',
           label: language === 'om' ? 'Kaffaltii & Faayinaansii' : 'Fees & Finance',
-          items: [{ id: 'payments', icon: CreditCard, roles: ['admin'] }],
+          items: [
+            { id: 'payments', icon: CreditCard, roles: ['admin'] },
+            { id: 'finance_manager', icon: Landmark, roles: ['admin'] },
+          ],
         },
         {
           id: 'attendance',
@@ -177,18 +186,22 @@ export function AppShell({
       {
         id: 'students_admissions',
         label: language === 'om' ? 'Barattootaa & Maatii' : 'Students & People',
-        items: [
-          { id: 'students', icon: GraduationCap, roles: ['teacher', 'finance', 'parent'] },
-          { id: 'teachers', icon: Users, roles: ['teacher'] },
-          { id: 'parents', icon: UserCheck, roles: ['teacher'] },
-          { id: 'import_history', icon: History, roles: ['teacher'] },
-        ],
-      },
-      {
-        id: 'fees',
-        label: language === 'om' ? 'Kaffaltii' : 'Fees',
-        items: [{ id: 'payments', icon: CreditCard, roles: ['finance', 'student', 'parent'] }],
-      },
+          items: [
+            { id: 'students', icon: GraduationCap, roles: ['teacher', 'finance', 'parent'] },
+            { id: 'id_cards', icon: IdCard, roles: ['teacher', 'student', 'parent'] },
+            { id: 'teachers', icon: Users, roles: ['teacher'] },
+            { id: 'parents', icon: UserCheck, roles: ['teacher'] },
+            { id: 'import_history', icon: History, roles: ['teacher'] },
+          ],
+        },
+        {
+          id: 'fees',
+          label: language === 'om' ? 'Kaffaltii & Faayinaansii' : 'Fees & Finance',
+          items: [
+            { id: 'payments', icon: CreditCard, roles: ['finance', 'student', 'parent'] },
+            { id: 'finance_manager', icon: Landmark, roles: ['finance'] },
+          ],
+        },
       {
         id: 'attendance',
         label: language === 'om' ? 'Hordoffii' : 'Attendance',
@@ -268,19 +281,20 @@ export function AppShell({
     if (effectiveRole === 'admin') {
       return [
         { id: 'payments', label: language === 'om' ? 'Kaffaltii' : 'Collect Fee', icon: CreditCard, accent: true },
+        { id: 'finance_manager', label: language === 'om' ? 'Faayinaansii' : 'Finance', icon: Landmark },
+        { id: 'id_cards', label: language === 'om' ? 'ID Barataa' : 'ID Cards', icon: IdCard },
         { id: 'registration_requests', label: language === 'om' ? 'Galmee' : 'Admissions', icon: UserPlus },
         { id: 'students', label: language === 'om' ? 'Barattoota' : 'Students', icon: GraduationCap },
         { id: 'student_attendance', label: language === 'om' ? 'Hordoffii' : 'Attendance', icon: ClipboardCheck },
-        { id: 'documents', label: language === 'om' ? 'Dubbisa' : 'Materials', icon: FileText },
         { id: 'admin_reports', label: language === 'om' ? 'Gabaasa' : 'Reports', icon: BarChart3 },
         { id: 'letterhead', label: language === 'om' ? 'Xalayaa A4' : 'A4 Letter', icon: ScrollText },
-        { id: 'policy', label: language === 'om' ? 'Seera' : 'Policy', icon: FileCheck2 },
         { id: 'signout', label: language === 'om' ? 'Ba’i' : 'Sign out', icon: LogOut },
       ];
     }
     if (effectiveRole === 'finance') {
       return [
         { id: 'payments', label: language === 'om' ? 'Kaffaltii' : 'Collect Fee', icon: CreditCard, accent: true },
+        { id: 'finance_manager', label: language === 'om' ? 'GDP & Herrega' : 'Finance & GDP', icon: Landmark },
         { id: 'students', label: language === 'om' ? 'Barattoota' : 'Students', icon: GraduationCap },
         { id: 'submit_report', label: language === 'om' ? 'Gabaasa' : 'Report', icon: Send },
         { id: 'notify', label: language === 'om' ? 'Beeksisa' : 'Notices', icon: Bell },
@@ -292,38 +306,39 @@ export function AppShell({
       return [
         { id: 'student_attendance', label: language === 'om' ? 'Hordoffii' : 'Attendance', icon: ClipboardCheck, accent: true },
         { id: 'marks', label: language === 'om' ? 'Qabxii' : 'Marks', icon: Award },
+        { id: 'submit_report', label: language === 'om' ? 'Qormaata/Doc' : 'Exam Docs', icon: Send },
+        { id: 'id_cards', label: language === 'om' ? 'ID Barataa' : 'ID Cards', icon: IdCard },
         { id: 'documents', label: language === 'om' ? 'Dubbisa' : 'Materials', icon: FileText },
-        { id: 'submit_report', label: language === 'om' ? 'Gabaasa' : 'Send Report', icon: Send },
         { id: 'students', label: language === 'om' ? 'Barattoota' : 'Students', icon: GraduationCap },
-        { id: 'policy', label: language === 'om' ? 'Seera' : 'Policy', icon: FileCheck2 },
         { id: 'signout', label: language === 'om' ? 'Ba’i' : 'Sign out', icon: LogOut },
       ];
     }
     if (effectiveRole === 'parent') {
       return [
         { id: 'payments', label: language === 'om' ? 'Kaffaltii' : 'Pay Fee', icon: CreditCard, accent: true },
+        { id: 'id_cards', label: language === 'om' ? 'ID Barataa' : 'ID Card', icon: IdCard },
         { id: 'submit_report', label: language === 'om' ? 'Adminiif Ergi' : 'Msg Admin', icon: Send },
         { id: 'marks', label: language === 'om' ? 'Qabxii' : 'Results', icon: Award },
         { id: 'student_attendance', label: language === 'om' ? 'Hordoffii' : 'Attendance', icon: ClipboardCheck },
         { id: 'documents', label: language === 'om' ? 'Dubbisa' : 'Materials', icon: FileText },
         { id: 'notify', label: language === 'om' ? 'Beeksisa' : 'Notices', icon: Bell },
-        { id: 'policy', label: language === 'om' ? 'Seera' : 'Policy', icon: FileCheck2 },
         { id: 'signout', label: language === 'om' ? 'Ba’i' : 'Sign out', icon: LogOut },
       ];
     }
     return [
       { id: 'payments', label: language === 'om' ? 'Kaffaltii' : 'Fees', icon: CreditCard, accent: true },
+      { id: 'id_cards', label: language === 'om' ? 'ID Barataa' : 'My ID Card', icon: IdCard },
       { id: 'documents', label: language === 'om' ? 'Dubbisa' : 'Materials', icon: FileText },
       { id: 'marks', label: language === 'om' ? 'Qabxii' : 'Results', icon: Award },
       { id: 'student_attendance', label: language === 'om' ? 'Hordoffii' : 'Attendance', icon: ClipboardCheck },
       { id: 'notify', label: language === 'om' ? 'Beeksisa' : 'Notices', icon: Bell },
-      { id: 'policy', label: language === 'om' ? 'Seera' : 'Policy', icon: FileCheck2 },
       { id: 'signout', label: language === 'om' ? 'Ba’i' : 'Sign out', icon: LogOut },
     ];
   }, [effectiveRole, language]);
 
-  const timeString = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const dateString = now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  const timeString = ethClock.ethTimeLabel.split(' ')[0];
+  const periodLabel = ethClock.ethTimeLabel.split(' ').slice(1).join(' ');
+  const dateString = `${ethClock.ethParts.monthNameOm} ${ethClock.ethParts.day}`;
 
   const sidebarContent = (
     <div
@@ -610,9 +625,16 @@ export function AppShell({
               />
             </div>
 
-            <div className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#f4f9f6] border border-[#d8e6df] rounded-lg text-xs font-semibold text-[#0b3936] tabular-nums whitespace-nowrap shrink-0">
+            <div
+              className="hidden lg:inline-flex items-center gap-2 px-2.5 py-1.5 bg-[#f4f9f6] border border-[#d8e6df] rounded-lg text-xs font-semibold text-[#0b3936] tabular-nums whitespace-nowrap shrink-0"
+              title={`${ethClock.ethDateLabel} · ${ethClock.standardTimeLabel} (${ethClock.gregorianDateLabel})`}
+            >
               <Calendar className="w-3.5 h-3.5 text-[#0d7c66]" />
-              <span>{language === 'om' ? '2025–26' : 'Session 2025–26'}</span>
+              <span>
+                {ethClock.ethParts.monthNameOm} {ethClock.ethParts.day}, {ethClock.ethParts.year}
+              </span>
+              <span className="text-[#d97706]">·</span>
+              <span className="text-[#0d7c66]">{ethClock.ethTimeLabel}</span>
             </div>
 
             <button
@@ -714,12 +736,16 @@ export function AppShell({
 
       {/* Right Quick-Action Rail matching reference ERP layout */}
       <aside className="hidden xl:flex w-20 shrink-0 bg-[#fdf8e8] border-l border-[#efe4be] flex-col items-center py-3 px-1.5 gap-2 no-print">
-        <div className="text-center pb-2 border-b border-[#efe4be] w-full">
+        <div
+          className="text-center pb-2 border-b border-[#efe4be] w-full"
+          title={`${ethClock.ethDateLabel} · ${ethClock.standardTimeLabel}`}
+        >
           <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
-            {language === 'om' ? 'Saffisa' : 'QUICK'}
+            {language === 'om' ? "SA'AATII ET" : 'ETH TIME'}
           </div>
-          <div className="text-xs font-bold text-[#0b3936] tabular-nums mt-0.5">{timeString}</div>
-          <div className="text-[10px] text-slate-500 tabular-nums">{dateString}</div>
+          <div className="text-[11px] font-bold text-[#0b3936] tabular-nums mt-0.5">{timeString}</div>
+          <div className="text-[9px] font-semibold text-[#0d7c66] truncate">{periodLabel}</div>
+          <div className="text-[10px] text-slate-600 tabular-nums">{dateString}</div>
         </div>
 
         <div className="flex-1 w-full flex flex-col items-center gap-1.5 overflow-y-auto py-1">

@@ -14,6 +14,8 @@ import {
   Download,
   FileText,
   GraduationCap,
+  IdCard,
+  Landmark,
   ScrollText,
   Send,
   ShieldCheck,
@@ -24,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSchoolData } from '../../context/SchoolDataContext';
+import { formatEthiopianDate, getEthiopianClock, toEthiopianDate } from '../../lib/ethiopianCalendar';
 import { isSafeImageDataUrl } from '../../lib/imageUtils';
 import { loadStarterSchoolData, syncPrimaryClassesAndMaterials } from '../../lib/seedData';
 import { ROLE_LABELS, UI_COPY } from '../../i18n/translations';
@@ -498,6 +501,28 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
               : language === 'om'
                 ? 'Kaffaltii Manaa'
                 : 'Pay Fee Now'}
+          </button>
+        )}
+
+        {isFinanceOrAdmin && (
+          <button
+            type="button"
+            onClick={() => onNavigate('finance_manager')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#dce4e0] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#f4f9f6] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Landmark className="w-3.5 h-3.5 text-[#0d7c66]" />
+            {language === 'om' ? 'Faayinaansii, GDP & Excel' : 'Finance, Accounts & GDP'}
+          </button>
+        )}
+
+        {effectiveRole !== 'finance' && (
+          <button
+            type="button"
+            onClick={() => onNavigate('id_cards')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#dce4e0] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#f4f9f6] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <IdCard className="w-3.5 h-3.5 text-[#0d7c66]" />
+            {language === 'om' ? 'ID Barataa (2-Fuula)' : 'Student ID Cards'}
           </button>
         )}
 
@@ -1270,9 +1295,14 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
             <div className="flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-2">
                 <CalendarIcon className="w-4 h-4 text-[#0d7c66]" />
-                <h3 className="text-base font-semibold text-[#0f2422] font-heading">
-                  {copy.calendarEvents}
-                </h3>
+                <div>
+                  <h3 className="text-base font-semibold text-[#0f2422] font-heading">
+                    {copy.calendarEvents}
+                  </h3>
+                  <div className="text-[11px] font-medium text-[#0d7c66] tabular-nums">
+                    {formatEthiopianDate(new Date(), language, true)} · {getEthiopianClock(new Date(), language).ethTimeLabel}
+                  </div>
+                </div>
               </div>
               <div className="flex items-center gap-3 text-[11px] text-slate-600">
                 <span className="inline-flex items-center gap-1">
@@ -1300,9 +1330,15 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="text-sm font-semibold text-[#0f2422] min-w-[140px] text-center">
-                {monthMeta.monthLabel}
-              </span>
+              <div className="min-w-[160px] text-center">
+                <div className="text-sm font-semibold text-[#0f2422]">{monthMeta.monthLabel}</div>
+                <div className="text-[10px] font-medium text-[#0d7c66]">
+                  {(() => {
+                    const mid = toEthiopianDate(new Date(monthMeta.year, monthMeta.month, 15));
+                    return `${mid.monthNameOm} ${mid.year} ALH`;
+                  })()}
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() =>
@@ -1334,6 +1370,7 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
               const mm = String(monthMeta.month + 1).padStart(2, '0');
               const dd = String(day).padStart(2, '0');
               const dateKey = `${monthMeta.year}-${mm}-${dd}`;
+              const ethCell = toEthiopianDate(dateKey);
               const dayItems = calendarItemsByDate.get(dateKey) || [];
               const todayKey = new Date().toISOString().slice(0, 10);
               const isToday = dateKey === todayKey;
@@ -1345,13 +1382,18 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
                     isToday ? 'border-[#0d7c66] bg-[#e8f5f1]/50' : 'border-slate-100 bg-white'
                   }`}
                 >
-                  <span
-                    className={`text-xs font-medium tabular-nums ${
-                      isToday ? 'text-[#0b5546] font-bold' : 'text-slate-600'
-                    }`}
-                  >
-                    {day}
-                  </span>
+                  <div className="flex items-center justify-between gap-1">
+                    <span
+                      className={`text-xs font-medium tabular-nums ${
+                        isToday ? 'text-[#0b5546] font-bold' : 'text-slate-600'
+                      }`}
+                    >
+                      {day}
+                    </span>
+                    <span className="text-[9px] text-[#0d7c66]/80 tabular-nums truncate">
+                      {ethCell.monthNameOm.slice(0, 3)} {ethCell.day}
+                    </span>
+                  </div>
                   <div className="mt-1 space-y-0.5 overflow-y-auto">
                     {dayItems.map((item) => (
                       <button

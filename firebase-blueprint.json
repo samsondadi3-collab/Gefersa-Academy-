@@ -314,15 +314,23 @@
         "rollNo": { "type": "string", "maxLength": 40 },
         "classId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "className": { "type": "string", "maxLength": 80 },
+        "parentName": { "type": "string", "maxLength": 140 },
         "studentUserUid": { "type": "string", "maxLength": 128 },
         "parentUid": { "type": "string", "maxLength": 128 },
         "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "billingMonth": { "type": "string", "maxLength": 40 },
+        "semester": { "type": "string", "maxLength": 40 },
+        "academicYear": { "type": "string", "maxLength": 40 },
         "amount": { "type": "number" },
         "currency": { "type": "string", "maxLength": 12 },
         "status": { "type": "string", "enum": ["paid", "unpaid", "partial", "pending_verification", "rejected"], "maxLength": 30 },
         "paymentMethod": { "type": "string", "maxLength": 40 },
+        "bankAccountId": { "type": "string", "maxLength": 128 },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "bankAccountNumber": { "type": "string", "maxLength": 80 },
         "paidDate": { "type": "string", "maxLength": 30 },
         "referenceNo": { "type": "string", "maxLength": 80 },
+        "receiptDataUrl": { "type": "string", "maxLength": 450000 },
         "notes": { "type": "string", "maxLength": 300 },
         "submittedByUid": { "type": "string", "maxLength": 128 },
         "submittedAt": { "type": "string", "format": "date-time" },
@@ -361,10 +369,12 @@
     },
     "TeacherSubmission": {
       "title": "TeacherSubmission",
-      "description": "Marks summary and student count report submitted by teachers to Admin.",
+      "description": "Marks summary, exam papers/docs, and student count report submitted by teachers to Admin & Registrar.",
       "type": "object",
       "properties": {
-        "submissionType": { "type": "string", "enum": ["marks", "roster_count", "combined"], "maxLength": 30 },
+        "submissionType": { "type": "string", "enum": ["marks", "roster_count", "combined", "exam_paper"], "maxLength": 30 },
+        "assessmentType": { "type": "string", "maxLength": 40 },
+        "semester": { "type": "string", "maxLength": 40 },
         "classId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "className": { "type": "string", "maxLength": 80 },
         "studentCount": { "type": "number" },
@@ -375,6 +385,10 @@
         "subjectName": { "type": "string", "maxLength": 100 },
         "marksCount": { "type": "number" },
         "averageScore": { "type": "number" },
+        "fileName": { "type": "string", "maxLength": 140 },
+        "fileMime": { "type": "string", "maxLength": 100 },
+        "fileDataUrl": { "type": "string", "maxLength": 450000 },
+        "examBody": { "type": "string", "maxLength": 15000 },
         "notes": { "type": "string", "maxLength": 500 },
         "status": { "type": "string", "enum": ["submitted", "approved", "revision_requested"], "maxLength": 30 },
         "submittedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -479,6 +493,78 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["refNo", "letterDate", "subject", "body", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SchoolBankAccount": {
+      "title": "SchoolBankAccount",
+      "description": "Admin/Finance-configured school bank and mobile money accounts for family fee payments.",
+      "type": "object",
+      "properties": {
+        "bankName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "accountHolder": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "accountNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "branchOrCode": { "type": "string", "maxLength": 80 },
+        "channelType": { "type": "string", "enum": ["CBE", "Telebirr", "Awash", "Coop Bank", "Abyssinia", "Cash", "Other"], "maxLength": 30 },
+        "isActive": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bankName", "accountHolder", "accountNumber", "channelType", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FinanceTransaction": {
+      "title": "FinanceTransaction",
+      "description": "School income and expense ledger entry for monthly financial GDP tracking.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["income", "expense"], "maxLength": 20 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 12 },
+        "txDate": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "ethiopianMonth": { "type": "string", "maxLength": 40 },
+        "ethiopianYear": { "type": "number" },
+        "bankAccountId": { "type": "string", "maxLength": 128 },
+        "bankAccountName": { "type": "string", "maxLength": 120 },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "referenceNo": { "type": "string", "maxLength": 80 },
+        "partyName": { "type": "string", "maxLength": 140 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "recordedBy": { "type": "string", "maxLength": 128 },
+        "recordedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "category", "title", "amount", "txDate", "recordedBy", "createdAt", "updatedAt"]
+    },
+    "StudentIdCardRequest": {
+      "title": "StudentIdCardRequest",
+      "description": "Student two-sided ID card request awaiting Admin & Registrar approval.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "applicantUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "rollNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 80 },
+        "dob": { "type": "string", "maxLength": 30 },
+        "bloodGroup": { "type": "string", "maxLength": 15 },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Other"], "maxLength": 20 },
+        "parentName": { "type": "string", "maxLength": 140 },
+        "parentPhone": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 250 },
+        "academicYear": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "photoDataUrl": { "type": "string", "maxLength": 450000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "maxLength": 20 },
+        "reviewNotes": { "type": "string", "maxLength": 300 },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "applicantUid", "rollNo", "fullName", "classId", "academicYear", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -577,6 +663,18 @@
     "/admin_letters/{letterId}": {
       "schema": { "$ref": "#/entities/OfficialLetter" },
       "description": "Admin-only official A4 school letterhead drafts and archive."
+    },
+    "/school_bank_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/SchoolBankAccount" },
+      "description": "Admin-configured school bank and mobile accounts for tuition transfers."
+    },
+    "/finance_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/FinanceTransaction" },
+      "description": "School income and expense transactions for account management and monthly GDP."
+    },
+    "/id_card_requests/{cardId}": {
+      "schema": { "$ref": "#/entities/StudentIdCardRequest" },
+      "description": "Student front-and-back ID card requests and Admin/Registrar approvals."
     }
   }
 }

@@ -25,6 +25,8 @@ export type NavSection =
   | 'transport'
   | 'leaves'
   | 'payments'
+  | 'finance_manager'
+  | 'id_cards'
   | 'documents'
   | 'posts'
   | 'import_history'
@@ -332,7 +334,16 @@ export interface RegistrationRequest {
   updatedAt?: Timestamp;
 }
 
-export type PaymentMethod = 'Telebirr' | 'CBE Birr' | 'Awash Birr' | 'Bank Transfer' | 'Cash Office';
+export type PaymentMethod =
+  | 'Telebirr'
+  | 'CBE Birr'
+  | 'CBE Bank'
+  | 'Awash Bank'
+  | 'Coop Bank'
+  | 'Abyssinia Bank'
+  | 'Awash Birr'
+  | 'Bank Transfer'
+  | 'Cash Office';
 export type PaymentStatus = 'paid' | 'unpaid' | 'partial' | 'pending_verification' | 'rejected';
 
 export interface FeePayment {
@@ -342,15 +353,23 @@ export interface FeePayment {
   rollNo?: string;
   classId: string;
   className?: string;
+  parentName?: string;
   studentUserUid?: string;
   parentUid?: string;
   title: string;
+  billingMonth?: string;
+  semester?: string;
+  academicYear?: string;
   amount: number;
   currency?: string;
   status: PaymentStatus;
   paymentMethod?: PaymentMethod;
+  bankAccountId?: string;
+  bankName?: string;
+  bankAccountNumber?: string;
   paidDate?: string;
   referenceNo?: string;
+  receiptDataUrl?: string;
   notes?: string;
   submittedByUid?: string;
   submittedAt?: Timestamp;
@@ -359,6 +378,68 @@ export interface FeePayment {
   verifiedAt?: Timestamp;
   rejectionReason?: string;
   createdBy: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface SchoolBankAccount {
+  id: string;
+  bankName: string;
+  accountHolder: string;
+  accountNumber: string;
+  branchOrCode?: string;
+  channelType: 'CBE' | 'Telebirr' | 'Awash' | 'Coop Bank' | 'Abyssinia' | 'Cash' | 'Other';
+  isActive: boolean;
+  notes?: string;
+  createdBy: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type FinanceTxType = 'income' | 'expense';
+
+export interface FinanceTransaction {
+  id: string;
+  type: FinanceTxType;
+  category: string;
+  title: string;
+  amount: number;
+  currency?: string;
+  txDate: string;
+  ethiopianMonth?: string;
+  ethiopianYear?: number;
+  bankAccountId?: string;
+  bankAccountName?: string;
+  paymentMethod?: string;
+  referenceNo?: string;
+  partyName?: string;
+  notes?: string;
+  recordedBy: string;
+  recordedByName?: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface StudentIdCardRequest {
+  id: string;
+  studentId: string;
+  applicantUid: string;
+  rollNo: string;
+  fullName: string;
+  classId: string;
+  className?: string;
+  dob?: string;
+  bloodGroup?: string;
+  gender?: 'Male' | 'Female' | 'Other';
+  parentName?: string;
+  parentPhone?: string;
+  address?: string;
+  academicYear: string;
+  photoDataUrl?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewNotes?: string;
+  approvedBy?: string;
+  approvedByName?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -390,9 +471,19 @@ export interface SchoolDocument {
   updatedAt?: Timestamp;
 }
 
+export type AssessmentKind =
+  | 'Test'
+  | 'Mid Exam'
+  | 'Assignment'
+  | 'Final Exam'
+  | 'Exam Paper'
+  | 'Roster Count';
+
 export interface TeacherSubmission {
   id: string;
-  submissionType: 'marks' | 'roster_count' | 'combined';
+  submissionType: 'marks' | 'roster_count' | 'combined' | 'exam_paper';
+  assessmentType?: AssessmentKind;
+  semester?: string;
   classId: string;
   className?: string;
   studentCount: number;
@@ -403,6 +494,10 @@ export interface TeacherSubmission {
   subjectName?: string;
   marksCount?: number;
   averageScore?: number;
+  fileName?: string;
+  fileMime?: string;
+  fileDataUrl?: string;
+  examBody?: string;
   notes?: string;
   status: 'submitted' | 'approved' | 'revision_requested';
   submittedBy: string;

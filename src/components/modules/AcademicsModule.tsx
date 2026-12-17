@@ -9,6 +9,7 @@ import {
   computeLetterGrade,
   parseGradingScale,
   VALIDATION_LIMITS,
+  type AssessmentKind,
   type Exam,
   type NavSection,
   type SchoolClass,
@@ -1153,6 +1154,8 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
   const [selectedClassId, setSelectedClassId] = useState(classes[0]?.id || '');
   const [selectedExamId, setSelectedExamId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
+  const [assessmentType, setAssessmentType] = useState<AssessmentKind>('Test');
+  const [semester, setSemester] = useState<'Semester 1' | 'Semester 2'>('Semester 1');
   const [maxScore, setMaxScore] = useState(100);
   const [draftScores, setDraftScores] = useState<Record<string, { score: string; remarks: string }>>({});
   const [saveBanner, setSaveBanner] = useState<string | null>(null);
@@ -1410,6 +1413,32 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
                 className="w-24 px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
               />
             </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Assessment Type</label>
+              <select
+                value={assessmentType}
+                onChange={(e) => setAssessmentType(e.target.value as AssessmentKind)}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="Test">Test</option>
+                <option value="Mid Exam">Mid Exam</option>
+                <option value="Assignment">Assignment</option>
+                <option value="Final Exam">Final Exam</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Semester</label>
+              <select
+                value={semester}
+                onChange={(e) => setSemester(e.target.value as 'Semester 1' | 'Semester 2')}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="Semester 1">Semester 1</option>
+                <option value="Semester 2">Semester 2</option>
+              </select>
+            </div>
           </div>
 
           {validationError && (
@@ -1532,11 +1561,13 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
                     try {
                       await setDoc(doc(db, 'teacher_submissions', generateDocId('subm')), {
                         submissionType: selectedExamId && selectedSubjectId ? 'combined' : 'roster_count',
+                        assessmentType,
+                        semester,
                         classId: selectedClassId,
                         className: cls?.name || '',
                         studentCount: classStudents.length,
                         examId: selectedExamId || '',
-                        examName: ex?.name || '',
+                        examName: ex?.name || `${assessmentType} (${semester})`,
                         subjectId: selectedSubjectId || '',
                         subjectName: sub?.name || '',
                         marksCount: numericScores.length,
@@ -1550,7 +1581,7 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
                       });
                       setSubmissionNotes('');
                       setSaveBanner(
-                        `Submitted ${cls?.name || 'class'} report (${classStudents.length} students, ${numericScores.length} marks) to Admin.`
+                        `Submitted ${assessmentType} (${semester}) for ${cls?.name || 'class'} (${classStudents.length} students, ${numericScores.length} marks) to Admin & Registrar.`
                       );
                     } catch (err) {
                       handleFirestoreError(err, OperationType.CREATE, 'teacher_submissions');
@@ -1561,7 +1592,7 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0b3936] text-white text-sm font-semibold rounded-xl hover:bg-[#0f4c49] disabled:opacity-50 whitespace-nowrap"
                 >
                   <Send className="w-4 h-4" />
-                  {submittingReport ? 'Sending...' : 'Send Marks & Count to Admin'}
+                  {submittingReport ? 'Sending...' : 'Send Marks to Admin & Registrar'}
                 </button>
               </div>
             </div>
@@ -1574,9 +1605,9 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
           <div className="flex items-center gap-2.5 text-sm text-[#0b3936]">
             <ShieldCheck className="w-4 h-4 text-[#0d7c66] shrink-0" />
             <span>
-              All teacher marks &amp; student count submissions are centralized in the{' '}
-              <strong className="font-semibold">Admin Reports Hub</strong> ({teacherSubmissions.length}{' '}
-              total reports).
+              All teacher continuous assessments (Test, Mid Exam, Assignment, Final Exam) &amp; exam papers are centralized in the{' '}
+              <strong className="font-semibold">Admin &amp; Registrar Hub</strong> ({teacherSubmissions.length}{' '}
+              total submissions).
             </span>
           </div>
           {onNavigate && (
@@ -1585,7 +1616,7 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
               onClick={() => onNavigate('admin_reports')}
               className="px-3.5 py-2 bg-[#0b3936] text-white text-xs font-semibold rounded-lg hover:bg-[#0d7c66] whitespace-nowrap"
             >
-              Open Admin Reports Hub
+              Open Admin &amp; Registrar Hub
             </button>
           )}
         </section>
@@ -1596,10 +1627,10 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
           <div className="px-5 py-4 border-b border-[#e2e8e5] bg-[#f6f8f7] flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-base font-bold text-[#0b3936] font-heading">
-                My Reports Sent to Admin (Marks &amp; Student Counts)
+                My Continuous Assessments Sent to Admin &amp; Registrar
               </h3>
               <p className="text-xs text-slate-500">
-                Reports you send here go directly to School Administration for review and approval.
+                Test, Mid Exam, Assignment, and Final Exam reports sent here go directly to School Administration &amp; Registrar.
               </p>
             </div>
             <span className="text-xs font-semibold text-[#0d7c66] tabular-nums">
@@ -1612,15 +1643,15 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
                 <tr className="border-b border-[#e2e8e5] bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   <th className="py-3 px-4">Grade / Class</th>
                   <th className="py-3 px-4">Student Count</th>
-                  <th className="py-3 px-4">Exam / Subject Summary</th>
-                  <th className="py-3 px-4">Admin Status</th>
+                  <th className="py-3 px-4">Assessment &amp; Subject Summary</th>
+                  <th className="py-3 px-4">Admin &amp; Registrar Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
                 {mySubmissions.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-8 text-center text-slate-500">
-                      You have not sent any marks or student count reports to Admin yet.
+                      You have not sent any assessment marks or student count reports yet.
                     </td>
                   </tr>
                 ) : (
@@ -1631,6 +1662,11 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
                         {subm.studentCount} students
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-600">
+                        {subm.assessmentType && (
+                          <div className="font-semibold text-[#0d7c66] mb-0.5">
+                            {subm.assessmentType}{subm.semester ? ` · ${subm.semester}` : ''}
+                          </div>
+                        )}
                         {subm.subjectName ? (
                           <div>
                             <span className="font-semibold text-slate-800">{subm.subjectName}</span>

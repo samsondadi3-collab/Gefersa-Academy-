@@ -21,15 +21,18 @@ import {
   type CommunityPost,
   type Exam,
   type FeePayment,
+  type FinanceTransaction,
   type ImportHistory,
   type LeavePeriod,
   type MarkRecord,
   type NotificationItem,
   type RegistrationRequest,
+  type SchoolBankAccount,
   type SchoolClass,
   type SchoolDocument,
   type SchoolEvent,
   type Student,
+  type StudentIdCardRequest,
   type Subject,
   type SupportRequest,
   type Teacher,
@@ -57,6 +60,9 @@ interface SchoolDataContextValue {
   users: UserProfile[];
   admins: AdminMarker[];
   payments: FeePayment[];
+  bankAccounts: SchoolBankAccount[];
+  financeTransactions: FinanceTransaction[];
+  idCardRequests: StudentIdCardRequest[];
   documents: SchoolDocument[];
   posts: CommunityPost[];
   importHistory: ImportHistory[];
@@ -87,6 +93,9 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [admins, setAdmins] = useState<AdminMarker[]>([]);
   const [payments, setPayments] = useState<FeePayment[]>([]);
+  const [bankAccounts, setBankAccounts] = useState<SchoolBankAccount[]>([]);
+  const [financeTransactions, setFinanceTransactions] = useState<FinanceTransaction[]>([]);
+  const [idCardRequests, setIdCardRequests] = useState<StudentIdCardRequest[]>([]);
   const [documents, setDocuments] = useState<SchoolDocument[]>([]);
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [importHistory, setImportHistory] = useState<ImportHistory[]>([]);
@@ -123,6 +132,9 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
       setUsers([]);
       setAdmins([]);
       setPayments([]);
+      setBankAccounts([]);
+      setFinanceTransactions([]);
+      setIdCardRequests([]);
       setDocuments([]);
       setPosts([]);
       setImportHistory([]);
@@ -276,6 +288,21 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
           setWorkingHours(items);
         },
         (err) => handleFirestoreError(err, OperationType.LIST, 'working_hours')
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'school_bank_accounts'), limit(50)),
+        (snap) => {
+          const items = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<SchoolBankAccount, 'id'>),
+          }));
+          items.sort((a, b) => a.bankName.localeCompare(b.bankName));
+          setBankAccounts(items);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'school_bank_accounts')
       )
     );
 
@@ -452,6 +479,36 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
             (err) => handleFirestoreError(err, OperationType.LIST, 'admins')
           )
         );
+
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, 'finance_transactions'), limit(400)),
+            (snap) => {
+              const items = snap.docs.map((d) => ({
+                id: d.id,
+                ...(d.data() as Omit<FinanceTransaction, 'id'>),
+              }));
+              items.sort((a, b) => (b.txDate || '').localeCompare(a.txDate || ''));
+              setFinanceTransactions(items);
+            },
+            (err) => handleFirestoreError(err, OperationType.LIST, 'finance_transactions')
+          )
+        );
+
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, 'id_card_requests'), limit(250)),
+            (snap) => {
+              const items = snap.docs.map((d) => ({
+                id: d.id,
+                ...(d.data() as Omit<StudentIdCardRequest, 'id'>),
+              }));
+              items.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
+              setIdCardRequests(items);
+            },
+            (err) => handleFirestoreError(err, OperationType.LIST, 'id_card_requests')
+          )
+        );
       } else {
         // Non-admin teachers only see their own submitted reports to Admin
         unsubs.push(
@@ -488,6 +545,22 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
             (err) => handleFirestoreError(err, OperationType.LIST, 'teacher_submissions')
           )
         );
+
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, 'id_card_requests'), limit(200)),
+            (snap) => {
+              const items = snap.docs.map((d) => ({
+                id: d.id,
+                ...(d.data() as Omit<StudentIdCardRequest, 'id'>),
+              }));
+              items.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
+              setIdCardRequests(items);
+            },
+            (err) => handleFirestoreError(err, OperationType.LIST, 'id_card_requests')
+          )
+        );
+        setFinanceTransactions([]);
       }
     } else if (actualIsFinance) {
       unsubs.push(
@@ -545,6 +618,21 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
           (err) => handleFirestoreError(err, OperationType.LIST, 'notifications')
         )
       );
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'finance_transactions'), limit(400)),
+          (snap) => {
+            const items = snap.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<FinanceTransaction, 'id'>),
+            }));
+            items.sort((a, b) => (b.txDate || '').localeCompare(a.txDate || ''));
+            setFinanceTransactions(items);
+          },
+          (err) => handleFirestoreError(err, OperationType.LIST, 'finance_transactions')
+        )
+      );
+      setIdCardRequests([]);
     } else {
       // Student or Parent scoped queries matching firestore.rules
       const studentFilterField = baseRole === 'parent' ? 'parentUid' : 'userUid';
@@ -629,6 +717,26 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
       } else {
         setSupportRequests([]);
       }
+
+      unsubs.push(
+        onSnapshot(
+          query(
+            collection(db, 'id_card_requests'),
+            where('applicantUid', '==', user.uid),
+            limit(25)
+          ),
+          (snap) => {
+            const items = snap.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<StudentIdCardRequest, 'id'>),
+            }));
+            items.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
+            setIdCardRequests(items);
+          },
+          (err) => handleFirestoreError(err, OperationType.LIST, 'id_card_requests')
+        )
+      );
+      setFinanceTransactions([]);
     }
 
     setDataLoading(false);
@@ -659,6 +767,9 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
         users,
         admins,
         payments,
+        bankAccounts,
+        financeTransactions,
+        idCardRequests,
         documents,
         posts,
         importHistory,
@@ -689,6 +800,9 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
         users: [],
         admins: [],
         payments: [],
+        bankAccounts,
+        financeTransactions: [],
+        idCardRequests,
         documents,
         posts,
         importHistory,
@@ -719,6 +833,9 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
         users: [],
         admins: [],
         payments,
+        bankAccounts,
+        financeTransactions,
+        idCardRequests: [],
         documents: [],
         posts,
         importHistory: [],
@@ -759,6 +876,11 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
         users: [],
         admins: [],
         payments: payments.filter((p) => studentIds.has(p.studentId)),
+        bankAccounts: bankAccounts.filter((b) => b.isActive),
+        financeTransactions: [],
+        idCardRequests: isAdmin
+          ? idCardRequests
+          : idCardRequests.filter((c) => c.applicantUid === uid || studentIds.has(c.studentId)),
         documents,
         posts,
         importHistory: [],
@@ -803,6 +925,11 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
       users: [],
       admins: [],
       payments: payments.filter((p) => childIds.has(p.studentId)),
+      bankAccounts: bankAccounts.filter((b) => b.isActive),
+      financeTransactions: [],
+      idCardRequests: isAdmin
+        ? idCardRequests
+        : idCardRequests.filter((c) => c.applicantUid === uid || childIds.has(c.studentId)),
       documents,
       posts,
       importHistory: [],
@@ -831,6 +958,9 @@ export function SchoolDataProvider({ children }: { children: React.ReactNode }) 
     users,
     admins,
     payments,
+    bankAccounts,
+    financeTransactions,
+    idCardRequests,
     documents,
     posts,
     importHistory,
