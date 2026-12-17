@@ -1,12 +1,9 @@
 {
-  "projectId": "mindful-haven-gmn89",
-  "appId": "1:378980544309:web:23af7828db4d78cc7fe67c",
-  "apiKey": "AIzaSyDQl6SwHaRAmggJFn4-s4t5_-5IDufsjh4",
-  "authDomain": "mindful-haven-gmn89.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-1018e03d-f901-4aaf-bd05-63faed3a764c",
-  "storageBucket": "mindful-haven-gmn89.firebasestorage.app",
-  "messagingSenderId": "378980544309",
-  "measurementId": "",
-  "oAuthClientId": "378980544309-rbsv45329opfcvjo7iid6lvcigf7nmq4.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "apiKey": "AIzaSyAE84aces3WQdxe3BKNbsC8WjOgVeCd7ts",
+  "authDomain": "gefersa-academy.firebaseapp.com",
+  "projectId": "gefersa-academy",
+  "storageBucket": "gefersa-academy.firebasestorage.app",
+  "messagingSenderId": "117788706125",
+  "appId": "1:117788706125:web:acd4f6c660e194eca02304",
+  "firestoreDatabaseId": "(default)"
 }
