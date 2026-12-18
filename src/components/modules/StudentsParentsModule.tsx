@@ -6,7 +6,6 @@ import {
   Download,
   Eye,
   Pencil,
-  Plus,
   Printer,
   Search,
   Shield,
@@ -35,12 +34,72 @@ import {
   VALIDATION_LIMITS,
   type RegistrationRequest,
   type Student,
+  type TeacherSubmission,
 } from '../../types/school';
+import {
+  GRADE_TO_CLASS_ID,
+  StudentRegistrationModal,
+  type StudentRecord,
+} from './StudentRegistrationModal';
+
+interface ParsedStudentAdmission {
+  submission: TeacherSubmission;
+  record: StudentRecord;
+}
+
+function buildValidStudentPayload(
+  record: StudentRecord,
+  classId: string,
+  className: string
+) {
+  const parts = record.fullName.trim().split(/\s+/).filter(Boolean);
+  const firstName = (parts[0] || record.fullName.trim() || 'Student').slice(
+    0,
+    VALIDATION_LIMITS.firstNameMax
+  );
+  const middleName = (parts.length > 2 ? parts.slice(1, -1).join(' ') : '').slice(
+    0,
+    VALIDATION_LIMITS.firstNameMax
+  );
+  const lastName = (parts.length > 1 ? parts[parts.length - 1] : firstName).slice(
+    0,
+    VALIDATION_LIMITS.lastNameMax
+  );
+  const fullName = record.fullName.trim().slice(0, VALIDATION_LIMITS.fullNameMax);
+  const address = record.address.trim().slice(0, VALIDATION_LIMITS.addressMax);
+  const phone = record.phone.trim().slice(0, VALIDATION_LIMITS.phoneMax);
+  return {
+    rollNo: record.admNo.trim().slice(0, VALIDATION_LIMITS.rollNoMax),
+    firstName,
+    middleName,
+    lastName,
+    fullName,
+    email: '',
+    phone,
+    gender: record.gender === 'Dubara' ? ('Female' as const) : ('Male' as const),
+    dob: record.dob.trim().slice(0, 30),
+    doj: new Date().toISOString().slice(0, 10),
+    bloodGroup: '',
+    classId,
+    className: className.slice(0, VALIDATION_LIMITS.classNameMax),
+    address,
+    permanentAddress: address,
+    zipcode: '',
+    parentName: record.parentName.trim().slice(0, 140),
+    parentEmail: '',
+    parentPhone: phone,
+    userUid: '',
+    parentUid: '',
+    photoDataUrl: '',
+  };
+}
 
 export function StudentsModule({ globalSearch }: { globalSearch: string }) {
-  const { effectiveRole, language } = useAuth();
-  const { students, classes, marks, users, attendance, subjects, payments } = useSchoolData();
+  const { user, userProfile, settings, effectiveRole, language } = useAuth();
+  const { students, classes, marks, users, attendance, subjects, payments, teacherSubmissions } =
+    useSchoolData();
   const canEdit = effectiveRole === 'admin' || effectiveRole === 'teacher';
+  const isAdminRole = effectiveRole === 'admin';
   const canViewFees = effectiveRole === 'admin' || effectiveRole === 'finance';
 
   const [localSearch, setLocalSearch] = useState('');
@@ -52,6 +111,10 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
   const [viewing, setViewing] = useState<Student | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [regFeedback, setRegFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null
+  );
+  const [decidingSubId, setDecidingSubId] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     rollNo: '',
@@ -117,31 +180,198 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
     });
   }, [students, classFilter, genderFilter, localSearch, globalSearch]);
 
-  const openAddModal = () => {
-    setEditing(null);
-    setErrorMsg(null);
-    setForm({
-      rollNo: '',
-      firstName: '',
-      middleName: '',
-      lastName: '',
-      email: '',
-      phone: '',
-      gender: 'Male',
-      dob: '',
-      doj: new Date().toISOString().slice(0, 10),
-      bloodGroup: '',
-      classId: classes[0]?.id || '',
-      address: '',
-      permanentAddress: '',
-      zipcode: '',
-      parentName: '',
-      parentEmail: '',
-      parentPhone: '',
-      sameAsCurrent: false,
-      photoDataUrl: '',
+  const studentAdmissionSubmissions = useMemo<ParsedStudentAdmission[]>(() => {
+    const items: ParsedStudentAdmission[] = [];
+    for (const sub of teacherSubmissions) {
+      if (sub.assessmentType !== 'Student Admission' || !sub.examBody) continue;
+      try {
+        const parsed = JSON.parse(sub.examBody) as StudentRecord;
+        if (parsed && typeof parsed.admNo === 'string' && typeof parsed.fullName === 'string') {
+          items.push({ submission: sub, record: parsed });
+        }
+      } catch {
+        // Skip malformed admission record payloads.
+      }
+    }
+    const statusRank = (s: TeacherSubmission['status']) =>
+      s === 'submitted' ? 0 : s === 'revision_requested' ? 1 : 2;
+    return items.sort((a, b) => statusRank(a.submission.status) - statusRank(b.submission.status));
+  }, [teacherSubmissions]);
+
+  const pendingStudentAdmissionsCount = useMemo(
+    () => studentAdmissionSubmissions.filter((item) => item.submission.status === 'submitted').length,
+    [studentAdmissionSubmissions]
+  );
+
+  const handleSaveFromModal = async (record: StudentRecord) => {
+    setRegFeedback(null);
+    const mappedClassId = GRADE_TO_CLASS_ID[record.grade];
+    const matchedClass = classes.find((c) => c.id === mappedClassId);
+    const classId = matchedClass?.id || mappedClassId;
+    const className = matchedClass?.name || record.grade;
+
+    const duplicateInRoster = students.find(
+      (s) => s.classId === classId && s.rollNo.toLowerCase() === record.admNo.trim().toLowerCase()
+    );
+    if (duplicateInRoster) {
+      throw new Error(
+        language === 'om'
+          ? `Lakkoofsi galmee "${record.admNo}" kutaa ${className} keessatti duraan jira.`
+          : `Admission number "${record.admNo}" is already assigned in ${className}.`
+      );
+    }
+
+    const duplicateInPending = studentAdmissionSubmissions.find(
+      (item) =>
+        item.submission.status === 'submitted' &&
+        item.record.admNo.toLowerCase() === record.admNo.trim().toLowerCase()
+    );
+    if (duplicateInPending) {
+      throw new Error(
+        language === 'om'
+          ? `Lakkoofsi galmee "${record.admNo}" eeyyama adimiinii eegaa jira.`
+          : `Admission number "${record.admNo}" already has a pending approval request.`
+      );
+    }
+
+    if (effectiveRole === 'admin' && record.status === 'APPROVED') {
+      await ensurePrimaryClassInFirestore(classId);
+      const newId = generateDocId('stu');
+      const payload = buildValidStudentPayload(record, classId, className);
+      await setDoc(doc(db, 'students', newId), {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setRegFeedback({
+        type: 'success',
+        text:
+          language === 'om'
+            ? `Barataan ${record.fullName} (${record.admNo}) kallattiin mirkanaa’ee (${className}) galmaa’eera.`
+            : `${record.fullName} (${record.admNo}) was approved and enrolled directly in ${className}.`,
+      });
+      return;
+    }
+
+    if (!user?.uid) {
+      throw new Error(
+        language === 'om'
+          ? 'Akkaawuntiin kee hin argamne. Irra deebi’ii seeni.'
+          : 'You must be signed in to submit a student registration.'
+      );
+    }
+
+    const subId = generateDocId('subm');
+    const serialized = JSON.stringify(record).slice(0, 15000);
+    const notesText = (record.notes || `Parent: ${record.parentName} (${record.phone})`).slice(
+      0,
+      500
+    );
+    await setDoc(doc(db, 'teacher_submissions', subId), {
+      submissionType: 'roster_count',
+      assessmentType: 'Student Admission',
+      semester: record.session.slice(0, 40),
+      classId,
+      className: className.slice(0, 80),
+      studentCount: 1,
+      examName: `${record.admNo} — ${record.fullName}`.slice(0, 120),
+      examBody: serialized,
+      notes: notesText,
+      status: 'submitted',
+      submittedBy: user.uid,
+      submittedByName: (userProfile?.displayName || user.email || 'Teacher').slice(0, 120),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     });
-    setModalOpen(true);
+    setRegFeedback({
+      type: 'success',
+      text:
+        language === 'om'
+          ? `Iyyannoon galmee ${record.fullName} (${record.admNo}) eeyyama Adimiiniif ergameera.`
+          : `Registration for ${record.fullName} (${record.admNo}) was submitted for Admin approval.`,
+    });
+  };
+
+  const handleApproveAdmission = async (item: ParsedStudentAdmission) => {
+    if (!isAdminRole || !user?.uid) return;
+    setRegFeedback(null);
+    const { submission, record } = item;
+    const mappedClassId = GRADE_TO_CLASS_ID[record.grade] || submission.classId;
+    const matchedClass = classes.find((c) => c.id === mappedClassId);
+    const classId = matchedClass?.id || mappedClassId;
+    const className = matchedClass?.name || submission.className || record.grade;
+
+    const duplicate = students.find(
+      (s) => s.classId === classId && s.rollNo.toLowerCase() === record.admNo.trim().toLowerCase()
+    );
+    if (duplicate) {
+      setRegFeedback({
+        type: 'error',
+        text:
+          language === 'om'
+            ? `Lakkoofsi galmee "${record.admNo}" kutaa ${className} keessatti duraan jira.`
+            : `Cannot approve: Admission number "${record.admNo}" already exists in ${className}.`,
+      });
+      return;
+    }
+
+    setDecidingSubId(submission.id);
+    try {
+      await ensurePrimaryClassInFirestore(classId);
+      const batch = writeBatch(db);
+      const newStudentId = generateDocId('stu');
+      const payload = buildValidStudentPayload(record, classId, className);
+      batch.set(doc(db, 'students', newStudentId), {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.update(doc(db, 'teacher_submissions', submission.id), {
+        status: 'approved',
+        reviewedBy: user.uid,
+        reviewedByName: (userProfile?.displayName || user.email || 'Admin').slice(0, 120),
+        reviewNotes: 'Approved and added to student roster.',
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+      setRegFeedback({
+        type: 'success',
+        text:
+          language === 'om'
+            ? `${record.fullName} (${record.admNo}) mirkanaa’ee tarree barattootaatti dabalameera.`
+            : `${record.fullName} (${record.admNo}) approved and added to the student roster.`,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `teacher_submissions/${submission.id}`);
+    } finally {
+      setDecidingSubId(null);
+    }
+  };
+
+  const handleRejectAdmission = async (item: ParsedStudentAdmission) => {
+    if (!isAdminRole || !user?.uid) return;
+    setRegFeedback(null);
+    setDecidingSubId(item.submission.id);
+    try {
+      await updateDoc(doc(db, 'teacher_submissions', item.submission.id), {
+        status: 'revision_requested',
+        reviewedBy: user.uid,
+        reviewedByName: (userProfile?.displayName || user.email || 'Admin').slice(0, 120),
+        reviewNotes: 'Rejected by Admin.',
+        updatedAt: serverTimestamp(),
+      });
+      setRegFeedback({
+        type: 'success',
+        text:
+          language === 'om'
+            ? `Iyyannoon galmee ${item.record.fullName} (${item.record.admNo}) kufaa taasifameera.`
+            : `Registration request for ${item.record.fullName} (${item.record.admNo}) was rejected.`,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `teacher_submissions/${item.submission.id}`);
+    } finally {
+      setDecidingSubId(null);
+    }
   };
 
   const openEditModal = (st: Student) => {
@@ -329,7 +559,9 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
               {filteredStudents.length} {language === 'om' ? 'barattoota argaman' : 'students found'}
             </div>
             <div className="text-xs text-slate-500">
-              {language === 'om' ? 'Galmee KG-1 – Kutaa 8 · Bara 2025–26' : 'KG-1 – Grade 8 Register · Session 2025–26'}
+              {language === 'om'
+                ? `Galmee KG-1 – Kutaa 8 · Bara ${settings?.academicYear || '2026–27'}`
+                : `KG-1 – Grade 8 Register · Session ${settings?.academicYear || '2026–27'}`}
             </div>
           </div>
 
@@ -351,7 +583,7 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 border border-[#dce4e0] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#f4f9f6] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 border border-[#dce4e0] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#f4f9f6] cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Printer className="w-3.5 h-3.5" />
                 {language === 'om' ? 'Maxxansi' : 'Print Roster'}
@@ -359,23 +591,175 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
               <button
                 type="button"
                 onClick={exportCsv}
-                className="inline-flex items-center gap-1.5 px-3 py-2 border border-[#dce4e0] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#f4f9f6] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 border border-[#dce4e0] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#f4f9f6] cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 Export CSV
               </button>
-              <button
-                type="button"
-                onClick={openAddModal}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0d7c66] text-white text-xs font-semibold rounded-lg hover:bg-[#0a6351] cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                {language === 'om' ? '+ Barataa Dabali' : '+ New Admission'}
-              </button>
+              <StudentRegistrationModal
+                userRole={effectiveRole}
+                language={language}
+                session={settings?.academicYear || '2026–27'}
+                existingCount={students.length + pendingStudentAdmissionsCount}
+                onSaveStudent={handleSaveFromModal}
+              />
             </>
           )}
         </div>
       </div>
+
+      {regFeedback && (
+        <div
+          className={`no-print flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs ${
+            regFeedback.type === 'error'
+              ? 'border-rose-200 bg-rose-50 text-rose-700'
+              : 'border-[#b9ddd2] bg-[#e8f5f1] text-[#0b5546]'
+          }`}
+        >
+          <span>{regFeedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setRegFeedback(null)}
+            className="font-semibold text-current hover:opacity-75 cursor-pointer"
+            aria-label="Dismiss"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {canEdit && studentAdmissionSubmissions.length > 0 && (
+        <div className="bg-white border border-[#dce4e0] rounded-xl overflow-hidden no-print">
+          <div className="px-4 py-3 border-b border-[#e2e8e5] bg-amber-50/70 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-700 shrink-0" />
+              <div className="text-xs font-bold text-[#0b3936]">
+                {language === 'om'
+                  ? 'Galmeewwan Barsiisaan Ergaman (Eeyyama Adimiinii)'
+                  : 'Teacher-Submitted Student Admissions'}
+                {pendingStudentAdmissionsCount > 0 && (
+                  <span className="ml-1.5 text-amber-800 tabular-nums">
+                    ({pendingStudentAdmissionsCount}{' '}
+                    {language === 'om' ? 'eegaa jira' : 'pending'})
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="text-[11px] text-amber-900">
+              {isAdminRole
+                ? language === 'om'
+                  ? 'Mirkaneessi ykn Haqi filachuun murteessi.'
+                  : 'Approve to enroll directly into the official student roster.'
+                : language === 'om'
+                  ? 'Haala iyyannoowwan galmee kee asitti hordofi.'
+                  : 'Track approval status for students you submitted.'}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#e2e8e5] bg-[#f8fbf9] text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-2.5 px-4">Adm No</th>
+                  <th className="py-2.5 px-4">{language === 'om' ? 'Maqaa Barataa' : 'Student Name'}</th>
+                  <th className="py-2.5 px-4">{language === 'om' ? 'Kutaa' : 'Grade'}</th>
+                  <th className="py-2.5 px-4">{language === 'om' ? 'Maatii & Bilbila' : 'Parent & Phone'}</th>
+                  <th className="py-2.5 px-4">{language === 'om' ? 'Erge' : 'Submitted By'}</th>
+                  <th className="py-2.5 px-4">{language === 'om' ? 'Haala' : 'Status'}</th>
+                  {isAdminRole && (
+                    <th className="py-2.5 px-4 text-right">{language === 'om' ? 'Tarkaanfii' : 'Action'}</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {studentAdmissionSubmissions.map((item) => {
+                  const { submission, record } = item;
+                  const isPending = submission.status === 'submitted';
+                  const isApproved = submission.status === 'approved';
+                  const isBusy = decidingSubId === submission.id;
+                  return (
+                    <tr key={submission.id} className="hover:bg-[#f6f8f7]/70">
+                      <td className="py-2.5 px-4 font-mono font-semibold text-[#0b3936] tabular-nums whitespace-nowrap">
+                        {record.admNo}
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <div className="font-semibold text-[#0f2422]">{record.fullName}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {record.gender}
+                          {record.dob ? ` · ${record.dob}` : ''}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-4 font-medium text-[#0b3936] whitespace-nowrap">
+                        {record.grade}
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <div className="text-slate-800">{record.parentName}</div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">{record.phone}</div>
+                      </td>
+                      <td className="py-2.5 px-4 text-slate-600">
+                        {submission.submittedByName || 'Teacher'}
+                      </td>
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                            isApproved
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : isPending
+                                ? 'bg-amber-50 text-amber-800'
+                                : 'bg-rose-50 text-rose-700'
+                          }`}
+                        >
+                          {isApproved
+                            ? language === 'om'
+                              ? 'Mirkanaa’e (APPROVED)'
+                              : 'APPROVED'
+                            : isPending
+                              ? language === 'om'
+                                ? 'Eeyyama Eegaa Jira'
+                                : 'PENDING_APPROVAL'
+                              : language === 'om'
+                                ? 'Haqame (REJECTED)'
+                                : 'REJECTED'}
+                        </span>
+                      </td>
+                      {isAdminRole && (
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                          {isPending ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleApproveAdmission(item)}
+                                className="inline-flex items-center gap-1 rounded-md bg-[#0d7c66] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0a6351] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <Check className="w-3 h-3" />
+                                {language === 'om' ? 'Mirkaneessi' : 'Approve'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleRejectAdmission(item)}
+                                className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                                {language === 'om' ? 'Haqi' : 'Reject'}
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">
+                              {submission.reviewedByName || '—'}
+                            </span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Filter Bar matching reference ERP screen */}
       <div className="bg-white border border-[#dce4e0] rounded-xl p-3.5 flex flex-wrap items-center gap-2.5 no-print">
@@ -1049,7 +1433,8 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
 
 export function RegistrationRequestsModule() {
   const { user: currentUser, language } = useAuth();
-  const { registrationRequests, classes, users, admins, students } = useSchoolData();
+  const { registrationRequests, classes, users, admins, students, teacherSubmissions } =
+    useSchoolData();
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'disapproved'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [roleOverrides, setRoleOverrides] = useState<Record<string, 'student' | 'teacher' | 'parent' | 'finance'>>({});
@@ -1065,6 +1450,14 @@ export function RegistrationRequestsModule() {
   const pendingRequestCount = useMemo(
     () => registrationRequests.filter((r) => r.status === 'pending').length,
     [registrationRequests]
+  );
+
+  const pendingTeacherStudentCount = useMemo(
+    () =>
+      teacherSubmissions.filter(
+        (s) => s.assessmentType === 'Student Admission' && s.status === 'submitted'
+      ).length,
+    [teacherSubmissions]
   );
 
   const visibleRequests = useMemo(() => {
@@ -1363,6 +1756,17 @@ export function RegistrationRequestsModule() {
               {language === 'om' ? 'Warra Eegaa Jiran Agarsiisi' : 'Show Pending Queue'}
             </button>
           )}
+        </div>
+      )}
+
+      {pendingTeacherStudentCount > 0 && (
+        <div className="p-3.5 rounded-xl bg-[#f8fbf9] border border-[#dce4e0] text-xs text-[#0b3936] flex items-center gap-2">
+          <Clock className="w-4 h-4 text-amber-700 shrink-0" />
+          <span>
+            {language === 'om'
+              ? `Galmeen barattootaa barsiisaan ergaman ${pendingTeacherStudentCount} eeyyama Adimiinii eegaa jiru. Kutaa "Barattoota" keessatti ilaaluun mirkaneessi.`
+              : `${pendingTeacherStudentCount} teacher-submitted student admission${pendingTeacherStudentCount === 1 ? ' is' : 's are'} awaiting approval in the Students tab.`}
+          </span>
         </div>
       )}
 

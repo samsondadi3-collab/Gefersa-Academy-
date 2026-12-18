@@ -44,6 +44,7 @@ import {
 } from './components/modules/ReportsPortalModule';
 import { PolicyModule } from './components/modules/PolicyModule';
 import { LetterheadModule } from './components/modules/LetterheadModule';
+import { SchoolFormsModule } from './components/modules/SchoolFormsModule';
 import { FinanceManagerModule } from './components/modules/FinanceModule';
 import { StudentIdCardsModule } from './components/modules/IdCardsModule';
 import { UI_COPY } from './i18n/translations';
@@ -73,6 +74,7 @@ function GefersaWorkspace() {
       : [];
     const financeAllowed: NavSection[] = [
       'dashboard',
+      'school_forms',
       'submit_report',
       'payments',
       'finance_manager',
@@ -176,6 +178,8 @@ function GefersaWorkspace() {
         return <AdminReportsHubModule onNavigate={setActiveSection} />;
       case 'letterhead':
         return <LetterheadModule />;
+      case 'school_forms':
+        return <SchoolFormsModule onNavigate={setActiveSection} />;
       case 'submit_report':
         return <SubmitReportToAdminModule />;
       case 'students':
@@ -209,13 +213,13 @@ function GefersaWorkspace() {
       case 'leaves':
         return <LeavesModule />;
       case 'payments':
-        return <PaymentsModule globalSearch={globalSearch} />;
+        return <PaymentsModule globalSearch={globalSearch} onNavigate={setActiveSection} />;
       case 'finance_manager':
         return <FinanceManagerModule onNavigate={setActiveSection} />;
       case 'id_cards':
-        return <StudentIdCardsModule />;
+        return <StudentIdCardsModule onNavigate={setActiveSection} />;
       case 'documents':
-        return <DocumentsModule globalSearch={globalSearch} />;
+        return <DocumentsModule globalSearch={globalSearch} onNavigate={setActiveSection} />;
       case 'posts':
         return <CommunityPostsModule globalSearch={globalSearch} />;
       case 'import_history':

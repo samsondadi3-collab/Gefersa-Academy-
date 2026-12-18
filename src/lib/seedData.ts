@@ -360,6 +360,90 @@ const PRIMARY_MATERIALS = [
     resourceUrl: '',
     authorName: 'Abebe Tadesse Bikila',
   },
+  {
+    id: 'doc_form_admission',
+    title: 'Unka Galmee Barataa (KG-1 – Grade 8 Admission Form)',
+    category: 'Form',
+    classId: '',
+    className: 'All Grades (KG-1 – Grade 8)',
+    subjectName: 'Admissions & Registrar',
+    description: 'Unka galmee barattoota haaraa (KG-1 – Kutaa 8) odeeffannoo barataa, maatii fi bilbila waliin.',
+    contentBody:
+      'GEFERSA ACADEMY PRIMARY SCHOOL — STUDENT ADMISSION FORM\n' +
+      'Mana Barumsaa Sadarkaa 1ffaa Gafarsaa Akkaadaamii\n\n' +
+      '1. Maqaa Guutuu Barataa (Student Full Name): ____________________________\n' +
+      '2. Kutaa (Grade Applying For KG-1 – Grade 8): _________________________\n' +
+      '3. Guyyaa Dhalootaa (DOB) & Saala (Gender): ___________________________\n' +
+      '4. Gosa Dhiigaa (Blood Group): ________________________________________\n' +
+      '5. Maqaa Maatii / Guddistuu (Parent/Guardian): _______________________\n' +
+      '6. Bilbila Hatattamaa (Emergency Phone): ______________________________\n' +
+      '7. Teessoo Manaa (Address): ___________________________________________\n\n' +
+      'Hubachiisa: Unka guutuu waraqaa A4 irratti maxxansuuf kutaa "Unkaalee Mana Barumsaa (School Forms)" banaa.',
+    resourceUrl: '',
+    authorName: 'Gefersa Registrar Office',
+  },
+  {
+    id: 'doc_form_fee_bank',
+    title: 'Unka Kaffaltii Manaa & Baankii (Home Fee & Bank Voucher)',
+    category: 'Form',
+    classId: '',
+    className: 'All Grades (KG-1 – Grade 8)',
+    subjectName: 'Finance & Tuition',
+    description: 'Unka kaffaltii manaa Telebirr, CBE Birr ykn Baankiidhaan ergamuuf qophaa’e.',
+    contentBody:
+      'PAY SCHOOL FEES FROM HOME (KAFFALTII MANAA) VOUCHER\n\n' +
+      '• Maqaa Barataa (Student Name): _____________________________________\n' +
+      '• ID Barataa (Roll / ID No): _________________________________________\n' +
+      '• Kutaa (Grade / Class): _____________________________________________\n' +
+      '• Maqaa Maatii (Parent Name): ________________________________________\n' +
+      '• Ji’a / Seemisteera / Bara (Month / Semester / Year): _______________\n' +
+      '• Baankii Adimiinii Filatame (Bank & Account No): ____________________\n' +
+      '• Hanga Maallaqaa (Amount ETB): ______________________________________\n' +
+      '• Lakk. Nagahee (Transaction Ref No): ________________________________\n\n' +
+      'Nagahee suuraa kaasaatii kutaa "Kaffaltii Manaa & Nagahee (Pay Fees)" keessatti upload godhaa.',
+    resourceUrl: '',
+    authorName: 'Gefersa Finance Office',
+  },
+  {
+    id: 'doc_form_id_card',
+    title: 'Unka Gaaffii ID Barataa (2-Sided Student ID Application)',
+    category: 'Form',
+    classId: '',
+    className: 'All Grades (KG-1 – Grade 8)',
+    subjectName: 'Registrar & Student ID',
+    description: 'Unka odeeffannoo Fuula Duraa fi Duubaa kaardii ID barataa Reejistraaraaf dhiyaatu.',
+    contentBody:
+      'STUDENT TWO-SIDED ID APPLICATION FORM\n\n' +
+      '[FUULA DURAA / FRONT SIDE]\n' +
+      '• Maqaa Barataa: _____________________  • Lakk. ID: _________________\n' +
+      '• Kutaa: _____________________________  • Gosa Dhiigaa: _____________\n' +
+      '• Bara Barnootaa: ____________________\n\n' +
+      '[FUULA DUUBAA / BACK SIDE]\n' +
+      '• Maqaa Maatii / Guddistuu: __________________________________________\n' +
+      '• Bilbila Hatattamaa: ________________________________________________\n' +
+      '• Teessoo Manaa: _____________________________________________________\n\n' +
+      'Unka kana online guutuu fi fuula duraa/duubaa maxxansuuf kutaa "ID Barataa (2-Sided)" banaa.',
+    resourceUrl: '',
+    authorName: 'Gefersa Registrar Office',
+  },
+  {
+    id: 'doc_form_parent_consent',
+    title: 'Unka Hayyama Maatii & Sababa Hafinsaa (Parent Consent & Excuse)',
+    category: 'Form',
+    classId: '',
+    className: 'All Grades (KG-1 – Grade 8)',
+    subjectName: 'Student Welfare & Attendance',
+    description: 'Unka maatii barattootaa sababa hafinsaa, imala barnootaa ykn hayyama yaalaa ibsu.',
+    contentBody:
+      'PARENT / GUARDIAN CONSENT & ABSENCE EXCUSE FORM\n\n' +
+      '• Maqaa Barataa fi Kutaa: ___________________________________________\n' +
+      '• Maqaa Maatii fi Bilbila: ___________________________________________\n' +
+      '• Guyyaa / Turtii (Date(s)): _________________________________________\n' +
+      '• Sababa Hafinsaa / Hayyamaa (Reason): _______________________________\n\n' +
+      'Mallattoo Maatii: ___________________   Guyyaa: ______________________',
+    resourceUrl: '',
+    authorName: 'Gefersa Administration',
+  },
 ];
 
 export async function syncPrimaryClassesAndMaterials(adminUid: string): Promise<number> {

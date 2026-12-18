@@ -59,9 +59,14 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
   const [supportReplyInput, setSupportReplyInput] = useState('');
   const [actionBanner, setActionBanner] = useState<string | null>(null);
 
-  const pendingSubmissionsCount = useMemo(
-    () => teacherSubmissions.filter((s) => s.status === 'submitted').length,
+  const academicSubmissions = useMemo(
+    () => teacherSubmissions.filter((s) => s.assessmentType !== 'Student Admission'),
     [teacherSubmissions]
+  );
+
+  const pendingSubmissionsCount = useMemo(
+    () => academicSubmissions.filter((s) => s.status === 'submitted').length,
+    [academicSubmissions]
   );
   const openStaffReportsCount = useMemo(
     () => supportRequests.filter((r) => r.status === 'open').length,
@@ -92,14 +97,14 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
   }, [payments]);
 
   const filteredSubmissions = useMemo(() => {
-    return teacherSubmissions.filter((s) => {
+    return academicSubmissions.filter((s) => {
       if (statusFilter !== 'all' && s.status !== statusFilter) return false;
       if (classFilter !== 'all' && s.classId !== classFilter) return false;
       if (submissionKindFilter === 'exam_paper' && s.submissionType !== 'exam_paper') return false;
       if (submissionKindFilter === 'assessments' && s.submissionType === 'exam_paper') return false;
       return true;
     });
-  }, [teacherSubmissions, statusFilter, classFilter, submissionKindFilter]);
+  }, [academicSubmissions, statusFilter, classFilter, submissionKindFilter]);
 
   const filteredSupportRequests = useMemo(() => {
     return supportRequests.filter((r) => {
@@ -263,7 +268,7 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
             <ClipboardCheck className="w-4 h-4 text-[#0d7c66]" />
           </div>
           <div className="text-2xl font-bold text-[#0f2422] tabular-nums">
-            {teacherSubmissions.length}
+            {academicSubmissions.length}
           </div>
           <div className="text-xs text-slate-500 mt-1 tabular-nums">
             {pendingSubmissionsCount} awaiting review
@@ -326,7 +331,7 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
       <div className="bg-white border border-[#e2e8e5] rounded-xl p-2 flex flex-wrap items-center gap-1.5 no-print">
         {(
           [
-            { id: 'academic', label: `Teacher Marks & Counts (${teacherSubmissions.length})` },
+            { id: 'academic', label: `Teacher Marks & Counts (${academicSubmissions.length})` },
             { id: 'roster', label: `Grade Roster & Attendance (${classes.length})` },
             { id: 'finance', label: `Finance & Tuition Audit (${payments.length})` },
             {
@@ -1237,7 +1242,9 @@ export function SubmitReportToAdminModule() {
   const myClassSubmissions = useMemo(
     () =>
       user
-        ? teacherSubmissions.filter((s) => s.submittedBy === user.uid)
+        ? teacherSubmissions.filter(
+            (s) => s.submittedBy === user.uid && s.assessmentType !== 'Student Admission'
+          )
         : [],
     [teacherSubmissions, user]
   );

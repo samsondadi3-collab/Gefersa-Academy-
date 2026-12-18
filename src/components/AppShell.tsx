@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
+  ClipboardList,
   CreditCard,
   FileCheck2,
   FileSpreadsheet,
@@ -106,6 +107,7 @@ export function AppShell({
           label: language === 'om' ? 'Gabatee & Gabaasa' : 'Dashboard & Reports',
           items: [
             { id: 'dashboard', icon: LayoutDashboard, roles: ['admin'] },
+            { id: 'school_forms', icon: ClipboardList, roles: ['admin'] },
             { id: 'admin_reports', icon: BarChart3, roles: ['admin'] },
             { id: 'letterhead', icon: ScrollText, roles: ['admin'] },
           ],
@@ -180,6 +182,7 @@ export function AppShell({
         label: language === 'om' ? 'Gabatee & Gabaasa' : 'Dashboard & Reports',
         items: [
           { id: 'dashboard', icon: LayoutDashboard, roles: ['teacher', 'finance', 'student', 'parent'] },
+          { id: 'school_forms', icon: ClipboardList, roles: ['teacher', 'finance', 'student', 'parent'] },
           { id: 'submit_report', icon: Send, roles: ['teacher', 'finance', 'parent'] },
         ],
       },
@@ -281,6 +284,7 @@ export function AppShell({
     if (effectiveRole === 'admin') {
       return [
         { id: 'payments', label: language === 'om' ? 'Kaffaltii' : 'Collect Fee', icon: CreditCard, accent: true },
+        { id: 'school_forms', label: language === 'om' ? 'Unkaalee' : 'Forms', icon: ClipboardList },
         { id: 'finance_manager', label: language === 'om' ? 'Faayinaansii' : 'Finance', icon: Landmark },
         { id: 'id_cards', label: language === 'om' ? 'ID Barataa' : 'ID Cards', icon: IdCard },
         { id: 'registration_requests', label: language === 'om' ? 'Galmee' : 'Admissions', icon: UserPlus },
@@ -295,6 +299,7 @@ export function AppShell({
       return [
         { id: 'payments', label: language === 'om' ? 'Kaffaltii' : 'Collect Fee', icon: CreditCard, accent: true },
         { id: 'finance_manager', label: language === 'om' ? 'GDP & Herrega' : 'Finance & GDP', icon: Landmark },
+        { id: 'school_forms', label: language === 'om' ? 'Unkaalee' : 'Forms', icon: ClipboardList },
         { id: 'students', label: language === 'om' ? 'Barattoota' : 'Students', icon: GraduationCap },
         { id: 'submit_report', label: language === 'om' ? 'Gabaasa' : 'Report', icon: Send },
         { id: 'notify', label: language === 'om' ? 'Beeksisa' : 'Notices', icon: Bell },
@@ -307,6 +312,7 @@ export function AppShell({
         { id: 'student_attendance', label: language === 'om' ? 'Hordoffii' : 'Attendance', icon: ClipboardCheck, accent: true },
         { id: 'marks', label: language === 'om' ? 'Qabxii' : 'Marks', icon: Award },
         { id: 'submit_report', label: language === 'om' ? 'Qormaata/Doc' : 'Exam Docs', icon: Send },
+        { id: 'school_forms', label: language === 'om' ? 'Unkaalee' : 'Forms', icon: ClipboardList },
         { id: 'id_cards', label: language === 'om' ? 'ID Barataa' : 'ID Cards', icon: IdCard },
         { id: 'documents', label: language === 'om' ? 'Dubbisa' : 'Materials', icon: FileText },
         { id: 'students', label: language === 'om' ? 'Barattoota' : 'Students', icon: GraduationCap },
@@ -316,6 +322,7 @@ export function AppShell({
     if (effectiveRole === 'parent') {
       return [
         { id: 'payments', label: language === 'om' ? 'Kaffaltii' : 'Pay Fee', icon: CreditCard, accent: true },
+        { id: 'school_forms', label: language === 'om' ? 'Unkaalee' : 'Forms', icon: ClipboardList },
         { id: 'id_cards', label: language === 'om' ? 'ID Barataa' : 'ID Card', icon: IdCard },
         { id: 'submit_report', label: language === 'om' ? 'Adminiif Ergi' : 'Msg Admin', icon: Send },
         { id: 'marks', label: language === 'om' ? 'Qabxii' : 'Results', icon: Award },
@@ -327,6 +334,7 @@ export function AppShell({
     }
     return [
       { id: 'payments', label: language === 'om' ? 'Kaffaltii' : 'Fees', icon: CreditCard, accent: true },
+      { id: 'school_forms', label: language === 'om' ? 'Unkaalee' : 'Forms', icon: ClipboardList },
       { id: 'id_cards', label: language === 'om' ? 'ID Barataa' : 'My ID Card', icon: IdCard },
       { id: 'documents', label: language === 'om' ? 'Dubbisa' : 'Materials', icon: FileText },
       { id: 'marks', label: language === 'om' ? 'Qabxii' : 'Results', icon: Award },

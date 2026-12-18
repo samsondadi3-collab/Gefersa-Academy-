@@ -8,6 +8,7 @@ export type NavSection =
   | 'dashboard'
   | 'admin_reports'
   | 'letterhead'
+  | 'school_forms'
   | 'submit_report'
   | 'students'
   | 'registration_requests'
@@ -477,7 +478,8 @@ export type AssessmentKind =
   | 'Assignment'
   | 'Final Exam'
   | 'Exam Paper'
-  | 'Roster Count';
+  | 'Roster Count'
+  | 'Student Admission';
 
 export interface TeacherSubmission {
   id: string;

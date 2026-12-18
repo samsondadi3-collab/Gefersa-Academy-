@@ -21,7 +21,7 @@ import { formatEthiopianDate, toEthiopianDate } from '../../lib/ethiopianCalenda
 import { compressImageToDataUrl, isSafeImageDataUrl } from '../../lib/imageUtils';
 import { useAuth } from '../../context/AuthContext';
 import { useSchoolData } from '../../context/SchoolDataContext';
-import { VALIDATION_LIMITS, type Student, type StudentIdCardRequest } from '../../types/school';
+import { VALIDATION_LIMITS, type NavSection, type Student, type StudentIdCardRequest } from '../../types/school';
 import { BrandLogo } from '../BrandLogo';
 
 function generateBarcodeBars(seed: string): number[] {
@@ -214,7 +214,7 @@ function StudentTwoSidedIdCard({
               </div>
             </div>
 
-            <div className="text-[11px] text-slate-600 leading-relaxed border-l-2 border-[#f59e0b] pl-2.5">
+            <div className="text-[11px] text-slate-600 leading-relaxed bg-[#fffdf6] border border-[#f3d9a4] rounded-lg px-2.5 py-2">
               {language === 'om'
                 ? `Kaardiin kun qabeenya ${schoolName} ti. Yoo argame waajjira Reejistraara Mana Barumsaatti (${schoolPhone}) deebisaa.`
                 : `This card remains the property of ${schoolName}. If found, please return to the School Registrar Office (${schoolPhone}).`}
@@ -252,7 +252,11 @@ function StudentTwoSidedIdCard({
   );
 }
 
-export function StudentIdCardsModule() {
+export function StudentIdCardsModule({
+  onNavigate,
+}: {
+  onNavigate?: (section: NavSection) => void;
+}) {
   const { user, userProfile, effectiveRole, language, settings } = useAuth();
   const { classes, students, idCardRequests } = useSchoolData();
 
@@ -310,9 +314,15 @@ export function StudentIdCardsModule() {
   useEffect(() => {
     if (!form.studentId && students.length > 0 && !editingRequest) {
       applyStudentToForm(students[0]);
+    } else if (!form.classId && classes.length > 0) {
+      setForm((prev) => ({
+        ...prev,
+        classId: classes[0].id,
+        className: classes[0].name,
+      }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [students]);
+  }, [students, classes]);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -335,7 +345,10 @@ export function StudentIdCardsModule() {
     setErrorMsg(null);
     setBanner(null);
 
-    if (!form.studentId || !form.classId || !form.fullName.trim() || !form.rollNo.trim()) {
+    const resolvedClassId = form.classId || classes[0]?.id || 'cls_grade1';
+    const resolvedStudentId = form.studentId || (isStaff ? generateDocId('stu_id') : '');
+
+    if (!resolvedStudentId || !resolvedClassId || !form.fullName.trim() || !form.rollNo.trim()) {
       setErrorMsg(
         language === 'om'
           ? 'Maaloo barataa, lakkoofsa ID fi kutaa guutaa.'
@@ -344,15 +357,15 @@ export function StudentIdCardsModule() {
       return;
     }
 
-    const cls = classes.find((c) => c.id === form.classId);
+    const cls = classes.find((c) => c.id === resolvedClassId);
     const shouldApprove = isStaff && directApprove;
     const payload = {
-      studentId: form.studentId,
+      studentId: resolvedStudentId,
       applicantUid: editingRequest?.applicantUid || user.uid,
       rollNo: form.rollNo.trim().slice(0, VALIDATION_LIMITS.rollNoMax),
       fullName: form.fullName.trim().slice(0, VALIDATION_LIMITS.fullNameMax),
-      classId: form.classId,
-      className: (form.className || cls?.name || '').slice(0, VALIDATION_LIMITS.classNameMax),
+      classId: resolvedClassId,
+      className: (form.className || cls?.name || 'Grade 1 — Kutaa 1').slice(0, VALIDATION_LIMITS.classNameMax),
       dob: form.dob.trim().slice(0, 30),
       bloodGroup: form.bloodGroup.trim().slice(0, 15),
       gender: form.gender,
@@ -532,14 +545,36 @@ export function StudentIdCardsModule() {
           )}
         </div>
 
-        {students.length === 0 ? (
-          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-            <div>
-              {language === 'om'
-                ? 'Galmeen barataa keessanii akkuma Adimiiniin mirkanaa’ee profile barataatti hidhameen unki gaaffii ID asitti banama.'
-                : 'Your account must be linked to an approved Student enrollment record before requesting an ID card. Please contact School Administration / Registrar.'}
+        {students.length === 0 && !isStaff ? (
+          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 flex-1 min-w-[240px]">
+              <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div>
+                {language === 'om'
+                  ? 'Galmeen barataa keessanii akkuma Adimiiniin mirkanaa’ee profile barataatti hidhameen gaaffiin ID kallattii banama. Hanga sanatti Unka ID waraqaa A4 irratti maxxansuuf qophaa’e fayyadamuu dandeessu.'
+                  : 'Digital ID submission opens once Admin links your student profile. Meanwhile, you can fill & print the official 2-sided Student ID Form or message Administration.'}
+              </div>
             </div>
+            {onNavigate && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('school_forms')}
+                  className="px-3 py-1.5 bg-[#0b3936] text-white text-xs font-semibold rounded-lg hover:bg-[#0d7c66] whitespace-nowrap cursor-pointer"
+                >
+                  {language === 'om' ? 'Unka ID Maxxansi (A4)' : 'Printable ID Form (A4)'}
+                </button>
+                {effectiveRole === 'parent' && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('submit_report')}
+                    className="px-3 py-1.5 bg-white border border-amber-300 text-amber-950 text-xs font-semibold rounded-lg hover:bg-amber-100 whitespace-nowrap cursor-pointer"
+                  >
+                    {language === 'om' ? 'Adimiiniif Ergi' : 'Message Admin'}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <form onSubmit={(e) => handleSubmitRequest(e, false)} className="space-y-4">
@@ -585,24 +620,32 @@ export function StudentIdCardsModule() {
               <div className="md:col-span-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {language === 'om' ? 'Barataa Galmaa’e Filadhu *' : 'Enrolled Student *'}
+                    {language === 'om' ? 'Barataa Galmaa’e Filadhu' : 'Enrolled Student'}
                   </label>
-                  <select
-                    required
-                    disabled={Boolean(editingRequest)}
-                    value={form.studentId}
-                    onChange={(e) => {
-                      const st = students.find((s) => s.id === e.target.value);
-                      if (st) applyStudentToForm(st);
-                    }}
-                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white disabled:bg-slate-50"
-                  >
-                    {students.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.fullName} ({s.rollNo})
-                      </option>
-                    ))}
-                  </select>
+                  {students.length > 0 ? (
+                    <select
+                      required
+                      disabled={Boolean(editingRequest)}
+                      value={form.studentId}
+                      onChange={(e) => {
+                        const st = students.find((s) => s.id === e.target.value);
+                        if (st) applyStudentToForm(st);
+                      }}
+                      className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white disabled:bg-slate-50"
+                    >
+                      {students.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.fullName} ({s.rollNo})
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="px-3 py-2 text-xs text-slate-600 bg-[#f6f8f7] border border-[#dce4e0] rounded-lg">
+                      {language === 'om'
+                        ? 'Maqaa barataa kallattiin guutaa'
+                        : 'Manual entry mode (fill fields)'}
+                    </div>
+                  )}
                 </div>
 
                 <div>

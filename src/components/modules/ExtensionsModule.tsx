@@ -6,6 +6,7 @@ import {
   Building2,
   Camera,
   CheckCircle2,
+  ClipboardList,
   CreditCard,
   Download,
   ExternalLink,
@@ -50,6 +51,7 @@ import {
   type DocumentCategory,
   type FeePayment,
   type ImportHistory,
+  type NavSection,
   type PaymentMethod,
   type PaymentStatus,
   type PostCategory,
@@ -120,7 +122,13 @@ const PAYMENT_STATUS_META: Record<PaymentStatus, { label: string; colorClass: st
   rejected: { label: 'Rejected', colorClass: 'text-rose-700 bg-rose-50' },
 };
 
-export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
+export function PaymentsModule({
+  globalSearch,
+  onNavigate,
+}: {
+  globalSearch: string;
+  onNavigate?: (section: NavSection) => void;
+}) {
   const { user, userProfile, effectiveRole, language, settings } = useAuth();
   const { payments, students, classes, bankAccounts } = useSchoolData();
   const canVerify = effectiveRole === 'admin' || effectiveRole === 'finance';
@@ -628,16 +636,35 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
               </p>
             </div>
           </div>
-          {isStudentOrParent && students.length > 0 && (
-            <button
-              type="button"
-              onClick={openRemoteNew}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0d7c66] text-white text-sm font-semibold rounded-lg hover:bg-[#0a6351] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <CreditCard className="w-4 h-4" />
-              {language === 'om' ? 'Kaffaltii Manaa Ergi' : 'Pay Fee & Upload Receipt'}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('school_forms')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 border border-[#dce4e0] bg-[#f4f9f6] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#e8f5f1] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ClipboardList className="w-3.5 h-3.5 text-[#0d7c66]" />
+                {language === 'om' ? 'Unka Baankii (A4)' : 'Bank Fee Voucher'}
+              </button>
+            )}
+            {isStudentOrParent && students.length > 0 && (
+              <button
+                type="button"
+                onClick={openRemoteNew}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0d7c66] text-white text-sm font-semibold rounded-lg hover:bg-[#0a6351] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <CreditCard className="w-4 h-4" />
+                {language === 'om' ? 'Kaffaltii Manaa Ergi' : 'Pay Fee & Upload Receipt'}
+              </button>
+            )}
+            {isStudentOrParent && students.length === 0 && (
+              <span className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">
+                {language === 'om'
+                  ? 'Nagahee upload gochuuf profile barataan keessan Adimiiniin hidhamuu qaba.'
+                  : 'Link student profile with Admin to upload digital receipts.'}
+              </span>
+            )}
+          </div>
         </div>
 
         {activeBanks.length === 0 ? (
@@ -871,15 +898,28 @@ export function PaymentsModule({ globalSearch }: { globalSearch: string }) {
         </div>
 
         {canVerify && (
-          <button
-            type="button"
-            onClick={() => openAdd()}
-            disabled={students.length === 0}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0d7c66] text-white text-sm font-semibold rounded-lg hover:bg-[#0a6351] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Record Fee Payment
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {students.length === 0 && onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('students')}
+                className="px-3 py-2 text-xs font-semibold border border-amber-200 bg-amber-50 text-amber-900 rounded-lg hover:bg-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {language === 'om'
+                  ? 'Dura Barataa Dabali (Students)'
+                  : 'Add Student First'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => openAdd()}
+              disabled={students.length === 0}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0d7c66] text-white text-sm font-semibold rounded-lg hover:bg-[#0a6351] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Record Fee Payment
+            </button>
+          </div>
         )}
       </div>
 
@@ -1870,8 +1910,14 @@ const DOC_CATEGORIES: DocumentCategory[] = [
 
 const MAX_UPLOAD_BYTES = 300 * 1024; // 300 KB raw file => <= 450k base64 chars in Firestore rules
 
-export function DocumentsModule({ globalSearch }: { globalSearch: string }) {
-  const { user, userProfile, effectiveRole } = useAuth();
+export function DocumentsModule({
+  globalSearch,
+  onNavigate,
+}: {
+  globalSearch: string;
+  onNavigate?: (section: NavSection) => void;
+}) {
+  const { user, userProfile, effectiveRole, language } = useAuth();
   const { documents, classes } = useSchoolData();
   const canEdit = effectiveRole === 'admin' || effectiveRole === 'teacher';
 
@@ -2047,16 +2093,28 @@ export function DocumentsModule({ globalSearch }: { globalSearch: string }) {
               Select a grade below to read posted lessons, study guides, and uploaded worksheets.
             </p>
           </div>
-          {canEdit && (
-            <button
-              type="button"
-              onClick={openAdd}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0d7c66] text-white text-sm font-semibold rounded-lg hover:bg-[#0a6351] whitespace-nowrap shrink-0"
-            >
-              <Upload className="w-4 h-4" />
-              Upload Material / Lesson
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('school_forms')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#dce4e0] bg-[#f4f9f6] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#e8f5f1] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ClipboardList className="w-4 h-4 text-[#0d7c66]" />
+                {language === 'om' ? 'Unkaalee Mana Barumsaa (A4)' : 'Interactive School Forms (A4)'}
+              </button>
+            )}
+            {canEdit && (
+              <button
+                type="button"
+                onClick={openAdd}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0d7c66] text-white text-sm font-semibold rounded-lg hover:bg-[#0a6351] whitespace-nowrap shrink-0"
+              >
+                <Upload className="w-4 h-4" />
+                Upload Material / Lesson
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 pt-1">

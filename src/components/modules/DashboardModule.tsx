@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  ClipboardList,
   CreditCard,
   Database,
   Download,
@@ -577,6 +578,15 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
             {language === 'om' ? 'Adimiiniif Ergi' : 'Message Admin'}
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={() => onNavigate('school_forms')}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#dce4e0] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#f4f9f6] transition-colors whitespace-nowrap cursor-pointer"
+        >
+          <ClipboardList className="w-3.5 h-3.5 text-[#0d7c66]" />
+          {language === 'om' ? 'Unkaalee Fayyadamaa' : 'School Forms'}
+        </button>
 
         {isAdminView && (
           <button

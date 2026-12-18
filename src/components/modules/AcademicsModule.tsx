@@ -1147,7 +1147,12 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
   const gradeScale = useMemo(() => parseGradingScale(settings?.gradingScaleJson), [settings?.gradingScaleJson]);
 
   const mySubmissions = useMemo(
-    () => (user ? teacherSubmissions.filter((s) => s.submittedBy === user.uid) : []),
+    () =>
+      user
+        ? teacherSubmissions.filter(
+            (s) => s.submittedBy === user.uid && s.assessmentType !== 'Student Admission'
+          )
+        : [],
     [teacherSubmissions, user]
   );
 
@@ -1606,7 +1611,8 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
             <ShieldCheck className="w-4 h-4 text-[#0d7c66] shrink-0" />
             <span>
               All teacher continuous assessments (Test, Mid Exam, Assignment, Final Exam) &amp; exam papers are centralized in the{' '}
-              <strong className="font-semibold">Admin &amp; Registrar Hub</strong> ({teacherSubmissions.length}{' '}
+              <strong className="font-semibold">Admin &amp; Registrar Hub</strong> (
+              {teacherSubmissions.filter((s) => s.assessmentType !== 'Student Admission').length}{' '}
               total submissions).
             </span>
           </div>
