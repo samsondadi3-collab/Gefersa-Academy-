@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckSquare, Pencil, Plus, Printer, Send, ShieldCheck, Trash2, X } from 'lucide-react';
+import { CheckSquare, IdCard, Pencil, Plus, Printer, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { db, generateDocId, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { ensurePrimaryClassInFirestore } from '../../lib/seedData';
@@ -16,6 +16,8 @@ import {
   type Subject,
 } from '../../types/school';
 import { BrandLogo } from '../BrandLogo';
+import { ExamAdmitCardModal } from './ExamAdmitCardModal';
+import { ExamSchedulePanel } from './ExamSchedulePanel';
 
 export function ClassesModule({ globalSearch }: { globalSearch: string }) {
   const { user, userProfile, effectiveRole } = useAuth();
@@ -790,10 +792,12 @@ export function SubjectsModule({ globalSearch }: { globalSearch: string }) {
 }
 
 export function ExamsModule({ globalSearch }: { globalSearch: string }) {
-  const { effectiveRole } = useAuth();
+  const { effectiveRole, language } = useAuth();
   const { exams, classes, subjects } = useSchoolData();
   const canEdit = effectiveRole === 'admin' || effectiveRole === 'teacher';
 
+  const [examTab, setExamTab] = useState<'list' | 'schedule'>('list');
+  const [admitExam, setAdmitExam] = useState<Exam | null>(null);
   const [classFilter, setClassFilter] = useState('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Exam | null>(null);
@@ -907,93 +911,136 @@ export function ExamsModule({ globalSearch }: { globalSearch: string }) {
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <select
-          value={classFilter}
-          onChange={(e) => setClassFilter(e.target.value)}
-          className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-        >
-          <option value="all">All Classes</option>
-          {classes.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-
-        {canEdit && (
+      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
+        <div className="inline-flex bg-white border border-[#dce4e0] rounded-xl p-1 gap-1">
           <button
             type="button"
-            onClick={openAdd}
-            disabled={classes.length === 0}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 text-white text-sm font-semibold rounded-lg hover:bg-teal-700 disabled:opacity-50"
+            onClick={() => setExamTab('list')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+              examTab === 'list' ? 'bg-[#0b3936] text-white' : 'text-slate-600 hover:bg-[#f6f8f7]'
+            }`}
           >
-            <Plus className="w-4 h-4" />
-            Schedule Exam
+            {language === 'om' ? 'Qormaatawwan' : 'Exams & Admit Cards'}
           </button>
-        )}
-      </div>
-
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4">Exam Name</th>
-                <th className="py-3 px-4">Class</th>
-                <th className="py-3 px-4">Dates</th>
-                <th className="py-3 px-4">Subjects Included</th>
-                {canEdit && <th className="py-3 px-4 text-right">Actions</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
-              {filteredExams.length === 0 ? (
-                <tr>
-                  <td colSpan={canEdit ? 5 : 4} className="py-10 text-center text-slate-500">
-                    No exams scheduled yet.
-                  </td>
-                </tr>
-              ) : (
-                filteredExams.map((ex) => {
-                  const subNames = ex.subjectIds
-                    .map((sid) => subjects.find((s) => s.id === sid)?.name || sid)
-                    .join(', ');
-                  return (
-                    <tr key={ex.id} className="hover:bg-slate-50/60">
-                      <td className="py-3 px-4 font-semibold text-slate-900">{ex.name}</td>
-                      <td className="py-3 px-4 text-slate-700">{ex.className || ex.classId}</td>
-                      <td className="py-3 px-4 text-xs text-slate-600 tabular-nums">
-                        {ex.startDate} → {ex.endDate}
-                      </td>
-                      <td className="py-3 px-4 text-xs text-slate-600">{subNames}</td>
-                      {canEdit && (
-                        <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => openEdit(ex)}
-                              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(ex.id)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+          <button
+            type="button"
+            onClick={() => setExamTab('schedule')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+              examTab === 'schedule' ? 'bg-[#0b3936] text-white' : 'text-slate-600 hover:bg-[#f6f8f7]'
+            }`}
+          >
+            {language === 'om' ? 'Gabatee & To’ataa' : 'Schedule & Invigilation'}
+          </button>
         </div>
       </div>
+
+      {examTab === 'schedule' ? (
+        <ExamSchedulePanel />
+      ) : (
+        <>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <select
+              value={classFilter}
+              onChange={(e) => setClassFilter(e.target.value)}
+              className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+            >
+              <option value="all">{language === 'om' ? 'Kutaa Hunda' : 'All Classes'}</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+
+            {canEdit && (
+              <button
+                type="button"
+                onClick={openAdd}
+                disabled={classes.length === 0}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 text-white text-sm font-semibold rounded-lg hover:bg-teal-700 disabled:opacity-50"
+              >
+                <Plus className="w-4 h-4" />
+                {language === 'om' ? 'Qormaata Galmeessi' : 'Schedule Exam'}
+              </button>
+            )}
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="py-3 px-4">{language === 'om' ? 'Maqaa Qormaataa' : 'Exam Name'}</th>
+                    <th className="py-3 px-4">{language === 'om' ? 'Kutaa' : 'Class'}</th>
+                    <th className="py-3 px-4">{language === 'om' ? 'Guyyaa' : 'Dates'}</th>
+                    <th className="py-3 px-4">{language === 'om' ? 'Gosa Barnootaa' : 'Subjects Included'}</th>
+                    <th className="py-3 px-4 text-right">{language === 'om' ? 'Gocha' : 'Actions'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {filteredExams.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center text-slate-500">
+                        {language === 'om' ? 'Qormaanni kanaan dura hin qophoofne.' : 'No exams scheduled yet.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredExams.map((ex) => {
+                      const subNames = ex.subjectIds
+                        .map((sid) => subjects.find((s) => s.id === sid)?.name || sid)
+                        .join(', ');
+                      return (
+                        <tr key={ex.id} className="hover:bg-slate-50/60">
+                          <td className="py-3 px-4 font-semibold text-slate-900">{ex.name}</td>
+                          <td className="py-3 px-4 text-slate-700">{ex.className || ex.classId}</td>
+                          <td className="py-3 px-4 text-xs text-slate-600 tabular-nums">
+                            {ex.startDate} → {ex.endDate}
+                          </td>
+                          <td className="py-3 px-4 text-xs text-slate-600">{subNames}</td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setAdmitExam(ex)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-[#e8f5f1] text-[#0b5546] border border-[#b9ddd2] rounded-lg hover:bg-[#d5ece5] cursor-pointer"
+                              >
+                                <IdCard className="w-3.5 h-3.5" />
+                                {language === 'om' ? 'Kaardii Eeyyamaa' : 'Admit Cards'}
+                              </button>
+                              {canEdit && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEdit(ex)}
+                                    className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg"
+                                  >
+                                    <Pencil className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDelete(ex.id)}
+                                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {admitExam && (
+        <ExamAdmitCardModal exam={admitExam} onClose={() => setAdmitExam(null)} />
+      )}
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">

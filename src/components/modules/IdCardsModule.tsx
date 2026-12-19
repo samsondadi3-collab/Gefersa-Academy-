@@ -66,7 +66,7 @@ function StudentTwoSidedIdCard({
         <div className="w-full max-w-[410px] rounded-2xl overflow-hidden border-2 border-[#0b3936] bg-white shadow-md">
           <div className="bg-[#0b3936] text-white px-4 py-3 flex items-center justify-between gap-2 border-b-4 border-[#f59e0b]">
             <div className="flex items-center gap-2.5 min-w-0">
-              <BrandLogo size="sm" />
+              <BrandLogo size="sm" className="!h-10 !w-[84px] !p-1" />
               <div className="min-w-0">
                 <div className="text-xs font-extrabold tracking-wide uppercase truncate">
                   {schoolName || 'Gefersa Academy'}

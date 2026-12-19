@@ -489,9 +489,9 @@ export function LoginScreen() {
         {/* Left Mint Brand & Feature Showcase Panel */}
         <section className="lg:col-span-5 bg-[#e6f3ec] border-b lg:border-b-0 lg:border-r border-[#d1e7db] px-6 sm:px-10 py-8 lg:py-12 flex flex-col justify-between">
           <div className="space-y-7 max-w-md mx-auto w-full">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <BrandLogo size="md" />
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-2">
+                <BrandLogo size="lg" className="!h-[88px] !w-[184px] shadow-sm" />
                 <div>
                   <div className="text-lg font-extrabold text-[#0b3936] font-heading leading-tight">
                     Gefersa Academy

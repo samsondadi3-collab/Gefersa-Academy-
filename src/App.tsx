@@ -47,6 +47,9 @@ import { LetterheadModule } from './components/modules/LetterheadModule';
 import { SchoolFormsModule } from './components/modules/SchoolFormsModule';
 import { FinanceManagerModule } from './components/modules/FinanceModule';
 import { StudentIdCardsModule } from './components/modules/IdCardsModule';
+import { LibraryInventoryModule } from './components/modules/LibraryInventoryModule';
+import { BehaviorMeritModule } from './components/modules/BehaviorMeritModule';
+import { HomeworkModule } from './components/modules/HomeworkModule';
 import { UI_COPY } from './i18n/translations';
 import type { NavSection } from './types/school';
 
@@ -68,6 +71,7 @@ function GefersaWorkspace() {
       'teachers',
       'parents',
       'import_history',
+      'inventory',
     ];
     const reportSenderAllowed: NavSection[] = ['admin', 'teacher', 'finance', 'parent'].includes(effectiveRole)
       ? ['submit_report']
@@ -220,6 +224,12 @@ function GefersaWorkspace() {
         return <StudentIdCardsModule onNavigate={setActiveSection} />;
       case 'documents':
         return <DocumentsModule globalSearch={globalSearch} onNavigate={setActiveSection} />;
+      case 'inventory':
+        return <LibraryInventoryModule globalSearch={globalSearch} />;
+      case 'behavior':
+        return <BehaviorMeritModule globalSearch={globalSearch} />;
+      case 'homework':
+        return <HomeworkModule globalSearch={globalSearch} />;
       case 'posts':
         return <CommunityPostsModule globalSearch={globalSearch} />;
       case 'import_history':

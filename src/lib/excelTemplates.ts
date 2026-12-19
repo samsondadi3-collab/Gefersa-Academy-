@@ -130,20 +130,20 @@ export const FINANCE_EXCEL_TEMPLATES: ExcelTemplateMeta[] = [
   },
   {
     id: 'monthly_school_gdp',
-    titleEn: 'Monthly School GDP & Financial Statement',
-    titleOm: 'Gabaasa GDP Ji’aa fi Bu’aa Mana Barumsaa',
+    titleEn: 'Monthly School Revenue & Financial Statement',
+    titleOm: 'Gabaasa Galii Ji’aa fi Bu’aa Mana Barumsaa',
     descriptionEn:
-      'Monthly gross turnover (Tuition + Other Income), operating expense, net surplus, and profit margin across Ethiopian calendar months.',
+      'Monthly gross revenue (Tuition + Other Income), operating expense, net surplus, and profit margin across Ethiopian calendar months.',
     descriptionOm:
-      'Galii waliigalaa (GDP Mana Barumsaa), baasii, bu’aa qulqulluu fi guddina ji’a ji’aan kan ittiin shallagamu.',
-    filename: 'Gefersa_Monthly_School_GDP_Template.xls',
-    sheetName: 'Monthly School GDP',
+      'Galii waliigalaa (Gross Revenue), baasii, bu’aa qulqulluu fi guddina ji’a ji’aan kan ittiin shallagamu.',
+    filename: 'Gefersa_Monthly_School_Revenue_Template.xls',
+    sheetName: 'Monthly Revenue',
     headers: [
       'Ethiopian Month',
       'Ethiopian Year',
       'Tuition Revenue (ETB)',
       'Other Income (ETB)',
-      'Gross School GDP / Revenue (ETB)',
+      'Gross Revenue (ETB)',
       'Total Expenses (ETB)',
       'Net Surplus / Deficit (ETB)',
       'Margin (%)',

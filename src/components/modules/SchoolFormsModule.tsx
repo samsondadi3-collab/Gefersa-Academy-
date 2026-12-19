@@ -89,8 +89,8 @@ const FORM_TEMPLATES: FormTemplateMeta[] = [
     audienceOm: 'Faayinaansii / Admin',
     icon: FileSpreadsheet,
     targetSection: 'finance_manager',
-    targetLabelEn: 'Open Finance & GDP',
-    targetLabelOm: 'Faayinaansii & GDP Bani',
+    targetLabelEn: 'Open Finance & Revenue',
+    targetLabelOm: 'Faayinaansii & Galii Bani',
     allowedTargetRoles: ['admin', 'finance'],
   },
   {
@@ -1213,11 +1213,11 @@ export function SchoolFormsModule({
               {/* Official School Masthead */}
               <div className="h-1.5 w-full bg-[#0b3936] mb-3 rounded-xs" />
               <header className="pb-3.5 border-b-2 border-[#0b3936] flex items-center justify-between gap-4">
-                <div className="w-16 h-16 rounded-lg border border-slate-200 bg-white overflow-hidden shrink-0 flex items-center justify-center">
+                <div className="w-32 h-[62px] px-1 py-0.5 rounded-lg border border-slate-200 bg-white overflow-hidden shrink-0 flex items-center justify-center">
                   <img
                     src={LOGO_ASSET_PATH}
                     alt="Gefersa Academy Crest"
-                    className="w-full h-full object-cover scale-[1.15]"
+                    className="w-full h-full object-contain object-center"
                   />
                 </div>
                 <div className="flex-1 text-center">

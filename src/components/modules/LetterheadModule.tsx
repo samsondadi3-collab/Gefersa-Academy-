@@ -707,11 +707,11 @@ export function LetterheadModule() {
                   {/* Official Letter Heading Header */}
                   <header className={`pb-4 border-b-2 ${accentBorderClass} flex items-center justify-between gap-5`}>
                     {form.showLogo && (
-                      <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white overflow-hidden shrink-0 flex items-center justify-center">
+                      <div className="w-36 h-[70px] px-1.5 py-1 rounded-xl border border-slate-200 bg-white overflow-hidden shrink-0 flex items-center justify-center">
                         <img
                           src={LOGO_ASSET_PATH}
                           alt="Gefersa Academy Crest"
-                          className="w-full h-full object-cover scale-[1.15]"
+                          className="w-full h-full object-contain object-center"
                         />
                       </div>
                     )}

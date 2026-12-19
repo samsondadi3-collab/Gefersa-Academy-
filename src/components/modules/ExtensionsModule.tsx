@@ -5,8 +5,10 @@ import {
   BookOpen,
   Building2,
   Camera,
+  Check,
   CheckCircle2,
   ClipboardList,
+  Copy,
   CreditCard,
   Download,
   ExternalLink,
@@ -19,6 +21,7 @@ import {
   MessageSquarePlus,
   Paperclip,
   Pencil,
+  Phone,
   Plus,
   Printer,
   RotateCcw,
@@ -46,6 +49,7 @@ import { ensurePrimaryClassInFirestore } from '../../lib/seedData';
 import { useAuth } from '../../context/AuthContext';
 import { useSchoolData } from '../../context/SchoolDataContext';
 import {
+  LOGO_ASSET_PATH,
   VALIDATION_LIMITS,
   type CommunityPost,
   type DocumentCategory,
@@ -114,12 +118,35 @@ function channelToPaymentMethod(channelType?: string): PaymentMethod {
   }
 }
 
-const PAYMENT_STATUS_META: Record<PaymentStatus, { label: string; colorClass: string }> = {
-  paid: { label: 'Verified Paid', colorClass: 'text-emerald-700 bg-emerald-50' },
-  pending_verification: { label: 'Pending Review', colorClass: 'text-amber-700 bg-amber-50' },
-  partial: { label: 'Partial', colorClass: 'text-amber-700 bg-amber-50' },
-  unpaid: { label: 'Unpaid', colorClass: 'text-slate-700 bg-slate-100' },
-  rejected: { label: 'Rejected', colorClass: 'text-rose-700 bg-rose-50' },
+const PAYMENT_STATUS_META: Record<
+  PaymentStatus,
+  { label: string; labelOm: string; colorClass: string }
+> = {
+  paid: {
+    label: 'Verified Paid',
+    labelOm: 'Mirkaneeffame',
+    colorClass: 'text-emerald-700 bg-emerald-50',
+  },
+  pending_verification: {
+    label: 'Pending Review',
+    labelOm: 'Eegamaa Jira',
+    colorClass: 'text-amber-700 bg-amber-50',
+  },
+  partial: {
+    label: 'Partial',
+    labelOm: 'Hir’uu',
+    colorClass: 'text-amber-700 bg-amber-50',
+  },
+  unpaid: {
+    label: 'Unpaid',
+    labelOm: 'Hin Kaffalamne',
+    colorClass: 'text-slate-700 bg-slate-100',
+  },
+  rejected: {
+    label: 'Rejected',
+    labelOm: 'Kufaa',
+    colorClass: 'text-rose-700 bg-rose-50',
+  },
 };
 
 export function PaymentsModule({
@@ -158,6 +185,29 @@ export function PaymentsModule({
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+  const [copiedBankId, setCopiedBankId] = useState<string | null>(null);
+
+  const handleCopyAccount = async (bankId: string, accountNumber: string) => {
+    try {
+      await navigator.clipboard.writeText(accountNumber);
+      setCopiedBankId(bankId);
+      window.setTimeout(() => {
+        setCopiedBankId((prev) => (prev === bankId ? null : prev));
+      }, 2000);
+    } catch {
+      // Fallback if clipboard API is unavailable inside iframe.
+      const input = document.createElement('input');
+      input.value = accountNumber;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand('copy');
+      document.body.removeChild(input);
+      setCopiedBankId(bankId);
+      window.setTimeout(() => {
+        setCopiedBankId((prev) => (prev === bankId ? null : prev));
+      }, 2000);
+    }
+  };
 
   const [form, setForm] = useState({
     studentId: '',
@@ -616,9 +666,9 @@ export function PaymentsModule({
         </div>
       )}
 
-      {/* Official Admin-Configured School Bank Accounts Strip */}
+      {/* Official School Bank Accounts Strip */}
       <div className="bg-white border border-[#dce4e0] rounded-xl p-4 space-y-3 no-print">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="p-2.5 rounded-xl bg-[#e8f5f1] text-[#0d7c66] shrink-0">
               <Landmark className="w-5 h-5" />
@@ -626,13 +676,13 @@ export function PaymentsModule({
             <div>
               <h3 className="text-sm font-bold text-[#0f2422] font-heading">
                 {language === 'om'
-                  ? 'Kaffaltii Manaa — Baankiiwwan Adimiiniin Qophaa’an'
+                  ? 'Kaffaltii Manaa — Baankiiwwan Bulchiinsa Mana Barumsaa'
                   : 'Pay School Fees from Home (Kaffaltii Manaa)'}
               </h3>
               <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
                 {language === 'om'
-                  ? 'Kaffaltii keessan baankii mana barumsaa Admin kaa’e kana keessaa tokkotti ergaatii, nagahee (receipt) suuraa kaasaa upload godhaa.'
-                  : 'Transfer school fees into any Admin-configured bank account below, then upload your receipt slip with student ID, grade, month/semester/year, and parent name.'}
+                  ? 'Kaffaltii keessan baankii Bulchiinsi Mana Barumsaa qopheesse keessaa tokkotti ergaatii, nagahee (receipt) suuraa kaasaa ergaa.'
+                  : 'Transfer school fees into any School Administration bank account below, then upload your receipt slip with student ID, grade, month/semester/year, and parent name.'}
               </p>
             </div>
           </div>
@@ -642,6 +692,11 @@ export function PaymentsModule({
                 type="button"
                 onClick={() => onNavigate('school_forms')}
                 className="inline-flex items-center gap-1.5 px-3 py-2 border border-[#dce4e0] bg-[#f4f9f6] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#e8f5f1] whitespace-nowrap shrink-0 cursor-pointer"
+                title={
+                  language === 'om'
+                    ? 'Bara barumsaa, ji’a fi gosa kaffaltii filachuun unka A4 maxxansi'
+                    : 'Choose academic year, month, and fee type to print an A4 voucher'
+                }
               >
                 <ClipboardList className="w-3.5 h-3.5 text-[#0d7c66]" />
                 {language === 'om' ? 'Unka Baankii (A4)' : 'Bank Fee Voucher'}
@@ -651,52 +706,160 @@ export function PaymentsModule({
               <button
                 type="button"
                 onClick={openRemoteNew}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0d7c66] text-white text-sm font-semibold rounded-lg hover:bg-[#0a6351] whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0d7c66] text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-[#0a6351] whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <CreditCard className="w-4 h-4" />
-                {language === 'om' ? 'Kaffaltii Manaa Ergi' : 'Pay Fee & Upload Receipt'}
+                <Upload className="w-4 h-4" />
+                {language === 'om' ? 'Nagahee Ergi' : 'Upload Receipt'}
               </button>
-            )}
-            {isStudentOrParent && students.length === 0 && (
-              <span className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">
-                {language === 'om'
-                  ? 'Nagahee upload gochuuf profile barataan keessan Adimiiniin hidhamuu qaba.'
-                  : 'Link student profile with Admin to upload digital receipts.'}
-              </span>
             )}
           </div>
         </div>
 
+        {/* Unlinked Student/Parent Actionable Guidance */}
+        {isStudentOrParent && students.length === 0 && (
+          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-amber-950 leading-relaxed max-w-2xl">
+              <div className="font-bold">
+                {language === 'om'
+                  ? 'Nagahee erguuf profaayiliin barataa keessan Bulchiinsa Mana Barumsaa waliin hidhamuu qaba.'
+                  : 'Your student profile must be linked by School Administration before uploading receipts.'}
+              </div>
+              <p className="text-amber-900 mt-0.5">
+                {language === 'om'
+                  ? 'Maqaa guutuu barataa, kutaa (KG-1 – Kutaa 8) fi lakkoofsa galmee (yoo qabaattan) erguun akka hidhamu gaafadhaa.'
+                  : 'Send the student full name, grade (KG-1 – Grade 8), and admission number so the school office can link your account.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('submit_report')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0b3936] text-white text-xs font-semibold rounded-lg hover:bg-[#0d7c66] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {language === 'om' ? 'Gaaffii Hidhamiinsa Barataa Ergi' : 'Request Student Link'}
+                </button>
+              )}
+              {settings?.phone && (
+                <a
+                  href={`tel:${settings.phone.replace(/\s+/g, '')}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-amber-300 text-amber-950 text-xs font-semibold rounded-lg hover:bg-amber-100 whitespace-nowrap shrink-0 tabular-nums"
+                >
+                  <Phone className="w-3.5 h-3.5 text-amber-700" />
+                  {settings.phone}
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Linked Student Grade & Period Fee Summary for Parents/Students */}
+        {isStudentOrParent && students.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {students.map((st) => {
+              const stPaid = payments
+                .filter((p) => p.studentId === st.id && p.status === 'paid')
+                .reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+              const stDue = payments
+                .filter((p) => p.studentId === st.id && p.status !== 'paid')
+                .reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+              return (
+                <div
+                  key={st.id}
+                  className="p-3 rounded-lg bg-[#f4f9f6] border border-[#dce4e0] flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-[#0b3936] truncate">{st.fullName}</div>
+                    <div className="text-slate-600 truncate tabular-nums">
+                      {st.className || st.classId} · ID: {st.rollNo}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0 tabular-nums">
+                    <div className="font-semibold text-emerald-700">
+                      {stPaid.toLocaleString()} ETB
+                    </div>
+                    <div className={`text-[11px] font-medium ${stDue > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+                      {stDue > 0
+                        ? language === 'om'
+                          ? `Hafe: ${stDue.toLocaleString()} ETB`
+                          : `Due: ${stDue.toLocaleString()} ETB`
+                        : language === 'om'
+                          ? 'Kaffalameera'
+                          : 'Cleared'}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {activeBanks.length === 0 ? (
-          <div className="p-3 rounded-lg bg-[#f8fbf9] border border-dashed border-[#dce4e0] text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
-            <span>
+          <div className="p-3 rounded-lg bg-[#f8fbf9] border border-dashed border-[#dce4e0] text-xs text-slate-600 space-y-1">
+            <div className="font-medium text-slate-700">
               {canVerify
-                ? 'No school bank accounts added yet. Open Finance, Accounts & GDP → Bank Account Manager to configure CBE, Telebirr, Awash, or Coop Bank accounts.'
-                : 'School bank accounts are being configured by Administration. You can still submit a transfer reference and receipt image.'}
-            </span>
+                ? language === 'om'
+                  ? 'Herregni baankii mana barumsaa ammaaf hin qophoofne. Faayinaansii, Herrega & Galii → Bulchaa Baankii banuun CBE, Telebirr, Awash, ykn Coop Bank dabali.'
+                  : 'No school bank accounts added yet. Open Finance, Accounts & Revenue → Bank Account Manager to configure CBE, Telebirr, Awash, or Coop Bank accounts.'
+                : students.length > 0
+                  ? language === 'om'
+                    ? 'Herregni baankii Bulchiinsa Mana Barumsaan qophaa’aa jira. Ammas kaffaltii ergitan lakkoofsa ref fi suuraa nagahee "Nagahee Ergi" cuqaasuun erguu dandeessu.'
+                    : 'School bank accounts are being configured by School Administration. You can still submit a transfer reference and receipt image using Upload Receipt.'
+                  : language === 'om'
+                    ? 'Herregni baankii (CBE, Awash, Coop, Telebirr) Bulchiinsa Mana Barumsaan qophaa’aa jira. Yeroo qophaa’u lakkoofsi herregaa asitti ni mul’ata.'
+                    : 'Official school bank accounts (CBE, Awash, Coop, Telebirr) are being configured by School Administration and will appear here once activated.'}
+            </div>
+            <div className="text-[11px] text-slate-500">
+              {language === 'om'
+                ? 'Hubachiisa: "Unka Baankii (A4)" cuqaasuun bara barumsaa, ji’a kaffaltii fi kutaa barataa filachuun unka maxxanfamu argattu.'
+                : 'Tip: Clicking "Bank Fee Voucher" lets you select the academic year, billing month, and student grade to print an A4 voucher.'}
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {activeBanks.map((bank) => (
-              <div
-                key={bank.id}
-                className="p-3 rounded-lg bg-[#f8fbf9] border border-[#dce4e0] flex flex-col justify-between gap-1"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#0d7c66] uppercase">
-                    {bank.channelType}
-                  </span>
-                  <span className="text-[11px] text-slate-500">{bank.branchOrCode || ''}</span>
+            {activeBanks.map((bank) => {
+              const isCopied = copiedBankId === bank.id;
+              return (
+                <div
+                  key={bank.id}
+                  className="p-3 rounded-lg bg-[#f8fbf9] border border-[#dce4e0] flex flex-col justify-between gap-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[#0d7c66] uppercase">
+                      {bank.channelType}
+                    </span>
+                    <span className="text-[11px] text-slate-500">{bank.branchOrCode || ''}</span>
+                  </div>
+                  <div className="text-sm font-bold text-[#0f2422]">{bank.bankName}</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-mono text-sm font-bold text-[#0b3936] tabular-nums truncate">
+                      {bank.accountNumber}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyAccount(bank.id, bank.accountNumber)}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-[#dce4e0] bg-white text-[#0b3936] hover:bg-[#e8f5f1] shrink-0 whitespace-nowrap cursor-pointer"
+                    >
+                      {isCopied ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-700" />
+                          <span>{language === 'om' ? 'Koppii Ta’e' : 'Copied'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>{language === 'om' ? 'Koppii' : 'Copy'}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <div className="text-[11px] text-slate-600 truncate">
+                    {bank.accountHolder}
+                  </div>
                 </div>
-                <div className="text-sm font-bold text-[#0f2422]">{bank.bankName}</div>
-                <div className="font-mono text-sm font-bold text-[#0b3936] tabular-nums">
-                  {bank.accountNumber}
-                </div>
-                <div className="text-[11px] text-slate-600 truncate">
-                  {bank.accountHolder}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -812,40 +975,41 @@ export function PaymentsModule({
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
-        <div className="bg-white border border-[#e2e8e5] rounded-xl p-4">
-          <div className="text-xs font-medium uppercase tracking-wider text-slate-500">
-            Payment Records
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5 no-print">
+        <div className="bg-white border border-[#e2e8e5] rounded-xl p-3 sm:p-4">
+          <div className="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-slate-500 leading-tight">
+            {language === 'om' ? 'Galmee Kaffaltii' : 'Payment Records'}
           </div>
-          <div className="text-2xl font-bold text-[#0f2422] mt-1 tabular-nums">
+          <div className="text-lg sm:text-2xl font-bold text-[#0f2422] mt-1 tabular-nums">
             {filteredPayments.length}
           </div>
         </div>
-        <div className="bg-white border border-[#e2e8e5] rounded-xl p-4">
-          <div className="text-xs font-medium uppercase tracking-wider text-slate-500">
-            Verified Paid
+        <div className="bg-white border border-[#e2e8e5] rounded-xl p-3 sm:p-4">
+          <div className="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-slate-500 leading-tight">
+            {language === 'om' ? 'Mirkaneeffame' : 'Verified Paid'}
           </div>
-          <div className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">
-            {totals.collected.toLocaleString()} ETB
-          </div>
-        </div>
-        <div className="bg-white border border-[#e2e8e5] rounded-xl p-4">
-          <div className="text-xs font-medium uppercase tracking-wider text-slate-500">
-            Pending Finance Review
-          </div>
-          <div className="text-2xl font-bold text-amber-700 mt-1 tabular-nums">
-            {totals.pendingAmount.toLocaleString()} ETB
-          </div>
-          <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
-            {totals.pendingCount} awaiting approval
+          <div className="text-lg sm:text-2xl font-bold text-emerald-700 mt-1 tabular-nums">
+            {totals.collected.toLocaleString()} <span className="text-[11px] font-semibold">ETB</span>
           </div>
         </div>
-        <div className="bg-white border border-[#e2e8e5] rounded-xl p-4">
-          <div className="text-xs font-medium uppercase tracking-wider text-slate-500">
-            Unpaid / Returned
+        <div className="bg-white border border-[#e2e8e5] rounded-xl p-3 sm:p-4">
+          <div className="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-slate-500 leading-tight">
+            {language === 'om' ? 'Eegamaa Jira' : 'Pending Review'}
           </div>
-          <div className="text-2xl font-bold text-rose-600 mt-1 tabular-nums">
-            {totals.outstanding.toLocaleString()} ETB
+          <div className="text-lg sm:text-2xl font-bold text-amber-700 mt-1 tabular-nums">
+            {totals.pendingAmount.toLocaleString()} <span className="text-[11px] font-semibold">ETB</span>
+          </div>
+          <div className="text-[10px] sm:text-xs text-slate-500 mt-0.5 tabular-nums">
+            {totals.pendingCount}{' '}
+            {language === 'om' ? 'mirkaneessuu eega' : 'awaiting approval'}
+          </div>
+        </div>
+        <div className="bg-white border border-[#e2e8e5] rounded-xl p-3 sm:p-4">
+          <div className="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-slate-500 leading-tight">
+            {language === 'om' ? 'Hin Kaffalamne / Kufaa' : 'Unpaid / Returned'}
+          </div>
+          <div className="text-lg sm:text-2xl font-bold text-rose-600 mt-1 tabular-nums">
+            {totals.outstanding.toLocaleString()} <span className="text-[11px] font-semibold">ETB</span>
           </div>
         </div>
       </div>
@@ -875,7 +1039,9 @@ export function PaymentsModule({
               onChange={(e) => setClassFilter(e.target.value)}
               className="px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
             >
-              <option value="all">All Grades (KG-1 – 8)</option>
+              <option value="all">
+                {language === 'om' ? 'Kutaa Hunda (KG-1 – 8)' : 'All Grades (KG-1 – 8)'}
+              </option>
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -888,12 +1054,14 @@ export function PaymentsModule({
             onChange={(e) => setStatusFilter(e.target.value as 'all' | PaymentStatus)}
             className="px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
           >
-            <option value="all">All Statuses</option>
-            <option value="pending_verification">Pending Review</option>
-            <option value="paid">Verified Paid</option>
-            <option value="partial">Partial</option>
-            <option value="unpaid">Unpaid</option>
-            <option value="rejected">Rejected</option>
+            <option value="all">{language === 'om' ? 'Hunda' : 'All Statuses'}</option>
+            <option value="pending_verification">
+              {language === 'om' ? 'Eegamaa Jira' : 'Pending Review'}
+            </option>
+            <option value="paid">{language === 'om' ? 'Mirkaneeffame' : 'Verified Paid'}</option>
+            <option value="partial">{language === 'om' ? 'Hir’uu' : 'Partial'}</option>
+            <option value="unpaid">{language === 'om' ? 'Hin Kaffalamne' : 'Unpaid'}</option>
+            <option value="rejected">{language === 'om' ? 'Kufaa' : 'Rejected'}</option>
           </select>
         </div>
 
@@ -928,20 +1096,39 @@ export function PaymentsModule({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-[#e2e8e5] bg-[#f6f8f7] text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4">Student &amp; Parent</th>
-                <th className="py-3 px-4">Grade</th>
-                <th className="py-3 px-4">Period &amp; Fee</th>
-                <th className="py-3 px-4">Amount</th>
-                <th className="py-3 px-4">Bank, Ref &amp; Slip</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right no-print">Actions</th>
+                <th className="py-3 px-4">
+                  {language === 'om' ? 'Barataa fi Maatii' : 'Student & Parent'}
+                </th>
+                <th className="py-3 px-4">{language === 'om' ? 'Kutaa' : 'Grade'}</th>
+                <th className="py-3 px-4">
+                  {language === 'om' ? 'Yeroo fi Kaffaltii' : 'Period & Fee'}
+                </th>
+                <th className="py-3 px-4">{language === 'om' ? 'Hanga' : 'Amount'}</th>
+                <th className="py-3 px-4">
+                  {language === 'om' ? 'Baankii, Ref & Nagahee' : 'Bank, Ref & Slip'}
+                </th>
+                <th className="py-3 px-4">{language === 'om' ? 'Haala' : 'Status'}</th>
+                <th className="py-3 px-4 text-right no-print">
+                  {language === 'om' ? 'Gocha' : 'Actions'}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {filteredPayments.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-500">
-                    No fee payment records found.
+                  <td colSpan={7} className="py-10 text-center text-slate-500 px-4">
+                    <div className="font-medium text-slate-700">
+                      {language === 'om'
+                        ? 'Kaffaltii kanaan dura galmaa’e hin jiru.'
+                        : 'No fee payment records found.'}
+                    </div>
+                    {isStudentOrParent && students.length === 0 && (
+                      <div className="text-xs text-slate-500 mt-1">
+                        {language === 'om'
+                          ? 'Sababa: Profaayiliin barataa keessan Bulchiinsa Mana Barumsaa waliin hin hidhamne.'
+                          : 'Reason: Your student profile has not been linked by School Administration yet.'}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -1011,7 +1198,7 @@ export function PaymentsModule({
                         <span
                           className={`inline-block px-2 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${meta.colorClass}`}
                         >
-                          {meta.label}
+                          {language === 'om' ? meta.labelOm : meta.label}
                         </span>
                         {p.verifiedByName && p.status === 'paid' && (
                           <div className="text-[11px] text-slate-400 mt-0.5">
@@ -1769,100 +1956,150 @@ export function PaymentsModule({
         </div>
       )}
 
-      {/* Printable Official Fee Receipt Modal */}
+      {/* Printable Official Fee Receipt Modal (A4 / A5) */}
       {receiptItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#e2e8e5] rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-6 shadow-lg print-reset">
-            <div className="flex items-start justify-between border-b border-[#e2e8e5] pb-4 mb-4">
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#0d7c66]">
-                  Gefersa Academy · Official Fee Receipt
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border-2 border-[#0b3936] rounded-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto p-6 sm:p-7 shadow-xl print-reset">
+            {/* Official Header with Cropped Logo */}
+            <div className="flex items-start justify-between gap-3 border-b-2 border-[#0d7c66] pb-4 mb-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src={LOGO_ASSET_PATH}
+                  alt={settings?.schoolName || 'Gefersa Academy'}
+                  className="h-12 w-auto object-contain shrink-0"
+                />
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#0d7c66]">
+                    {settings?.schoolName || 'Gefersa Academy'}
+                  </div>
+                  <h4 className="text-base sm:text-lg font-extrabold text-[#0b3936] font-heading">
+                    {language === 'om' ? 'NAGAHEE KAFFALTII' : 'OFFICIAL FEE RECEIPT'}
+                  </h4>
+                  <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                    Receipt #: GA-RCP-{receiptItem.id.slice(-6).toUpperCase()}
+                  </div>
                 </div>
-                <h4 className="text-lg font-bold text-[#0f2422] font-heading mt-1">
-                  {receiptItem.title}
-                </h4>
               </div>
-              <button
-                type="button"
-                onClick={() => setReceiptItem(null)}
-                className="p-1 text-slate-400 no-print"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="space-y-2.5 text-sm">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Student Name</span>
-                <span className="font-semibold text-[#0f2422]">{receiptItem.studentName}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Student ID / Roll No.</span>
-                <span className="font-mono text-slate-800">{receiptItem.rollNo || '—'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Grade / Class</span>
-                <span className="text-slate-800">{receiptItem.className}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Parent / Guardian</span>
-                <span className="font-medium text-slate-800">
-                  {receiptItem.parentName || '—'}
+              <div className="flex flex-col items-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setReceiptItem(null)}
+                  className="p-1 text-slate-400 hover:text-slate-700 no-print"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+                <span
+                  className={`px-2.5 py-0.5 text-[11px] font-bold uppercase rounded-md border ${
+                    receiptItem.status === 'paid'
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                      : receiptItem.status === 'pending_verification'
+                        ? 'bg-amber-50 border-amber-300 text-amber-800'
+                        : 'bg-rose-50 border-rose-300 text-rose-800'
+                  }`}
+                >
+                  {language === 'om'
+                    ? (PAYMENT_STATUS_META[receiptItem.status] || PAYMENT_STATUS_META.unpaid).labelOm
+                    : (PAYMENT_STATUS_META[receiptItem.status] || PAYMENT_STATUS_META.unpaid).label}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Month · Semester · Year</span>
-                <span className="text-slate-800">
+            </div>
+
+            {/* Receipt Details Table */}
+            <div className="space-y-2.5 text-sm">
+              <div className="flex justify-between gap-3 py-1 border-b border-slate-100">
+                <span className="text-slate-500">
+                  {language === 'om' ? 'Maqaa Barataa' : 'Student Name'}
+                </span>
+                <span className="font-bold text-[#0f2422] text-right">{receiptItem.studentName}</span>
+              </div>
+              <div className="flex justify-between gap-3 py-1 border-b border-slate-100">
+                <span className="text-slate-500">
+                  {language === 'om' ? 'ID / Lakkoofsa Galmee' : 'Student ID / Roll No.'}
+                </span>
+                <span className="font-mono font-semibold text-slate-800">
+                  {receiptItem.rollNo || '—'}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3 py-1 border-b border-slate-100">
+                <span className="text-slate-500">
+                  {language === 'om' ? 'Kutaa' : 'Grade / Class'}
+                </span>
+                <span className="font-medium text-slate-800">{receiptItem.className}</span>
+              </div>
+              <div className="flex justify-between gap-3 py-1 border-b border-slate-100">
+                <span className="text-slate-500">
+                  {language === 'om' ? 'Maqaa Maatii' : 'Parent / Guardian'}
+                </span>
+                <span className="font-medium text-slate-800">{receiptItem.parentName || '—'}</span>
+              </div>
+              <div className="flex justify-between gap-3 py-1 border-b border-slate-100">
+                <span className="text-slate-500">
+                  {language === 'om' ? 'Gosa Kaffaltii' : 'Fee Description'}
+                </span>
+                <span className="font-semibold text-[#0b3936] text-right">{receiptItem.title}</span>
+              </div>
+              <div className="flex justify-between gap-3 py-1 border-b border-slate-100">
+                <span className="text-slate-500">
+                  {language === 'om' ? 'Ji’a · Semisteera · Bara' : 'Month · Semester · Year'}
+                </span>
+                <span className="text-slate-800 text-right">
                   {[receiptItem.billingMonth, receiptItem.semester, receiptItem.academicYear]
                     .filter(Boolean)
                     .join(' · ') || '—'}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Amount</span>
-                <span className="font-bold text-[#0f2422] tabular-nums">
+              <div className="flex justify-between items-center gap-3 p-3 rounded-lg bg-[#e8f5f1] border border-[#b9ddd2]">
+                <span className="font-bold text-[#0b3936]">
+                  {language === 'om' ? 'Hanga Kaffalame' : 'Total Amount'}
+                </span>
+                <span className="text-lg font-extrabold text-[#0b3936] tabular-nums">
                   {Number(receiptItem.amount).toLocaleString()} {receiptItem.currency || 'ETB'}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Bank &amp; Account</span>
+              <div className="flex justify-between gap-3 py-1 border-b border-slate-100">
+                <span className="text-slate-500">
+                  {language === 'om' ? 'Baankii & Herrega' : 'Bank & Account'}
+                </span>
                 <span className="text-slate-800 text-right">
                   {receiptItem.bankName || receiptItem.paymentMethod || '—'}
                   {receiptItem.bankAccountNumber ? ` (${receiptItem.bankAccountNumber})` : ''}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Status</span>
-                <span className="font-semibold">
-                  {(PAYMENT_STATUS_META[receiptItem.status] || PAYMENT_STATUS_META.unpaid).label}
+              <div className="flex justify-between gap-3 py-1 border-b border-slate-100">
+                <span className="text-slate-500">
+                  {language === 'om' ? 'Guyyaa Kaffaltii' : 'Payment Date'}
                 </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Payment Date</span>
                 <span className="tabular-nums text-right">
                   {receiptItem.paidDate
                     ? `${formatEthiopianDate(receiptItem.paidDate, language)} (${receiptItem.paidDate})`
                     : '—'}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Reference</span>
+              <div className="flex justify-between gap-3 py-1 border-b border-slate-100">
+                <span className="text-slate-500">
+                  {language === 'om' ? 'Lakkoofsa Reference' : 'Reference No.'}
+                </span>
                 <span className="font-mono text-xs">{receiptItem.referenceNo || '—'}</span>
               </div>
               {receiptItem.verifiedByName && (
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Verified By</span>
-                  <span className="text-emerald-700 font-medium">{receiptItem.verifiedByName}</span>
+                <div className="flex justify-between gap-3 py-1 border-b border-slate-100">
+                  <span className="text-slate-500">
+                    {language === 'om' ? 'Kan Mirkaneesse' : 'Verified By'}
+                  </span>
+                  <span className="text-emerald-700 font-semibold">{receiptItem.verifiedByName}</span>
                 </div>
               )}
               {isSafeImageDataUrl(receiptItem.receiptDataUrl) && (
                 <div className="pt-3 border-t border-slate-100">
                   <div className="text-xs font-semibold text-slate-600 mb-1.5">
-                    Attached Bank Transfer Slip / Nagahee
+                    {language === 'om'
+                      ? 'Suuraa Nagahee Baankii'
+                      : 'Attached Bank Transfer Slip / Nagahee'}
                   </div>
                   <img
                     src={receiptItem.receiptDataUrl}
                     alt="Attached receipt slip"
-                    className="w-full max-h-60 object-contain rounded-lg border border-slate-200 bg-slate-50"
+                    className="w-full max-h-52 object-contain rounded-lg border border-slate-200 bg-slate-50"
                   />
                 </div>
               )}
@@ -1872,6 +2109,24 @@ export function PaymentsModule({
                 </div>
               )}
             </div>
+
+            {/* Signature & Official Stamp Footer */}
+            <div className="grid grid-cols-2 gap-4 pt-6 mt-5 border-t border-[#dce4e0] text-xs text-center">
+              <div>
+                <div className="border-b border-slate-400 h-10 mb-1" />
+                <div className="font-semibold text-[#0b3936]">
+                  {receiptItem.verifiedByName || (language === 'om' ? 'Herrega Qabaa' : 'Cashier / Finance')}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  {language === 'om' ? 'Mallattoo' : 'Authorized Signature'}
+                </div>
+              </div>
+              <div className="border border-dashed border-[#0d7c66]/60 rounded-lg h-14 flex flex-col items-center justify-center text-[10px] text-[#0d7c66] font-semibold">
+                <span>{language === 'om' ? 'CHAAPPAA MANA BARUMSAA' : 'SCHOOL STAMP'}</span>
+                <span className="text-[9px] text-slate-400">{settings?.schoolName || 'Gefersa Academy'}</span>
+              </div>
+            </div>
+
             <div className="flex justify-end gap-2 mt-6 no-print">
               <button
                 type="button"
@@ -1879,14 +2134,14 @@ export function PaymentsModule({
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0d7c66] text-white text-sm font-semibold rounded-lg hover:bg-[#0a6351]"
               >
                 <Printer className="w-4 h-4" />
-                Print Receipt
+                {language === 'om' ? 'Printii Godhi' : 'Print Receipt'}
               </button>
               <button
                 type="button"
                 onClick={() => setReceiptItem(null)}
                 className="px-4 py-2 text-sm font-medium text-slate-700 border border-[#dce4e0] rounded-lg"
               >
-                Close
+                {language === 'om' ? 'Cufi' : 'Close'}
               </button>
             </div>
           </div>
@@ -1945,6 +2200,9 @@ export function DocumentsModule({
   const filteredDocs = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
     return documents.filter((d) => {
+      if (['[LIB] ', '[INV] ', '[EXS] ', '[BEH] ', '[HMK] '].some((p) => d.title.startsWith(p))) {
+        return false;
+      }
       if (gradeFilter !== 'all') {
         if (gradeFilter === 'general') {
           if (d.classId) return false;

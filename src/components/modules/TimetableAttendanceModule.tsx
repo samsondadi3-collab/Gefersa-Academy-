@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Printer, Save, X } from 'lucide-react';
+import { AlertTriangle, Download, MessageSquare, Printer, Save, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { downloadExcelWorkbook } from '../../lib/excelTemplates';
 import { ensurePrimaryClassInFirestore } from '../../lib/seedData';
 import { useAuth } from '../../context/AuthContext';
 import { useSchoolData } from '../../context/SchoolDataContext';
@@ -341,10 +342,13 @@ export function TimetableModule() {
 }
 
 export function StudentAttendanceModule() {
-  const { user, effectiveRole } = useAuth();
+  const { user, effectiveRole, language, settings } = useAuth();
   const { classes, students, attendance, leaves } = useSchoolData();
   const canEdit = effectiveRole === 'admin' || effectiveRole === 'teacher';
+  const schoolName = settings?.schoolName || 'Gefersa Academy';
 
+  const [viewMode, setViewMode] = useState<'daily' | 'monthly'>('daily');
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [selectedClassId, setSelectedClassId] = useState(classes[0]?.id || '');
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [absentIds, setAbsentIds] = useState<string[]>([]);
@@ -411,6 +415,67 @@ export function StudentAttendanceModule() {
       };
     });
   }, [classes, students, attendance, selectedDate]);
+
+  const monthlyReport = useMemo(() => {
+    const sheets = attendance.filter(
+      (a) =>
+        a.type === 'student' &&
+        a.classId === selectedClassId &&
+        a.date.startsWith(selectedMonth)
+    );
+    const totalDays = sheets.length;
+    const rows = classStudents.map((st) => {
+      const absentDays = sheets.filter((s) => s.absentIds.includes(st.id)).length;
+      const presentDays = Math.max(0, totalDays - absentDays);
+      const rate = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : null;
+      const rawPhone = (st.parentPhone || st.phone || '').replace(/[^\d+]/g, '').trim();
+      return {
+        studentId: st.id,
+        rollNo: st.rollNo || '',
+        fullName: st.fullName,
+        parentPhone: rawPhone,
+        totalDays,
+        presentDays,
+        absentDays,
+        rate,
+      };
+    });
+    return { totalDays, rows };
+  }, [attendance, selectedClassId, selectedMonth, classStudents]);
+
+  const buildAbsenceSmsHref = (name: string, phone: string, dateOrCount: string, isMonthly: boolean) => {
+    if (!phone) return null;
+    const msg = isMonthly
+      ? language === 'om'
+        ? `Maatii kabajamoo, barataan ${name} ji'a ${selectedMonth} keessatti guyyaa ${dateOrCount} ${schoolName} irraa hafaniiru. Maaloo nu qunnamaa.`
+        : `Dear Parent, ${name} has ${dateOrCount} absence(s) recorded in ${selectedMonth} at ${schoolName}. Please contact the school office.`
+      : language === 'om'
+        ? `Maatii kabajamoo, barataan ${name} har'a (${dateOrCount}) ${schoolName} irraa hafaniiru. Nagaa isaanii nuuf mirkaneessaa.`
+        : `Dear Parent, ${name} was recorded absent on ${dateOrCount} at ${schoolName}. Please confirm their wellbeing or contact the office.`;
+    return `sms:${phone}?body=${encodeURIComponent(msg)}`;
+  };
+
+  const handleExportMonthlyExcel = () => {
+    const clsName = classes.find((c) => c.id === selectedClassId)?.name || selectedClassId;
+    downloadExcelWorkbook({
+      filename: `Gefersa_Attendance_${selectedMonth}.xls`,
+      sheetName: 'Monthly Attendance',
+      title: `Gefersa Academy — Monthly Attendance (${selectedMonth})`,
+      subtitle: clsName,
+      headers: ['Roll No', 'Student Name', 'Grade', 'Month', 'Days Recorded', 'Present', 'Absent', 'Attendance %', 'Parent Phone'],
+      rows: monthlyReport.rows.map((r) => [
+        r.rollNo,
+        r.fullName,
+        clsName,
+        selectedMonth,
+        r.totalDays,
+        r.presentDays,
+        r.absentDays,
+        r.rate !== null ? `${r.rate}%` : 'N/A',
+        r.parentPhone,
+      ]),
+    });
+  };
 
   const handleSave = async () => {
     if (!user || !selectedClassId || attendanceBlocked) return;
@@ -542,154 +607,310 @@ export function StudentAttendanceModule() {
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <select
-            value={selectedClassId}
-            onChange={(e) => setSelectedClassId(e.target.value)}
-            className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
-          >
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
-          />
-
+      {/* Daily / Monthly Mode Switcher */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 no-print">
+        <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg">
           <button
             type="button"
-            disabled={attendanceBlocked}
-            onClick={() => {
-              setAbsentIds([]);
-              setReasons({});
-            }}
-            className="px-3 py-2 text-xs font-semibold text-teal-700 bg-teal-50 rounded-lg hover:bg-teal-100 disabled:opacity-50"
+            onClick={() => setViewMode('daily')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md ${
+              viewMode === 'daily' ? 'bg-[#0b3936] text-white' : 'text-slate-600'
+            }`}
           >
-            Mark All Present (Nil)
+            {language === 'om' ? 'Hordoffii Guyyaa' : 'Daily Roll Call'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('monthly')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md ${
+              viewMode === 'monthly' ? 'bg-[#0b3936] text-white' : 'text-slate-600'
+            }`}
+          >
+            {language === 'om' ? 'Gabaasa Ji’aa & SMS' : 'Monthly Summary & SMS Alerts'}
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving || !selectedClassId || attendanceBlocked}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 text-white text-sm font-semibold rounded-lg hover:bg-teal-700 disabled:opacity-50"
-        >
-          <Save className="w-4 h-4" />
-          {saving ? 'Saving...' : 'Save Attendance'}
-        </button>
+        {viewMode === 'monthly' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={selectedClassId}
+              onChange={(e) => setSelectedClassId(e.target.value)}
+              className="px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+            >
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white tabular-nums"
+            />
+            <button
+              type="button"
+              onClick={handleExportMonthlyExcel}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#0d7c66] text-white rounded-lg hover:bg-[#0a6351]"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Excel
+            </button>
+          </div>
+        )}
       </div>
 
-      {isFutureDate && (
-        <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>Future date attendance entry is not allowed. Please select today or an earlier date.</span>
-        </div>
-      )}
+      {viewMode === 'daily' ? (
+        <>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <select
+                value={selectedClassId}
+                onChange={(e) => setSelectedClassId(e.target.value)}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+              >
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
 
-      {!isFutureDate && activeLeave && (
-        <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>
-            N/A — {selectedDate} is marked as a Leave Period
-            {activeLeave.reason ? ` (${activeLeave.reason})` : ''}. Attendance entry is disabled.
-          </span>
-        </div>
-      )}
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
+              />
 
-      {!attendanceBlocked && outsideClassDates && selectedClassObj && (
-        <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>
-            Note: {selectedDate} is outside {selectedClassObj.name}&apos;s configured dates ({selectedClassObj.startDate || '—'} to {selectedClassObj.endDate || '—'}).
-          </span>
-        </div>
-      )}
+              <button
+                type="button"
+                disabled={attendanceBlocked}
+                onClick={() => {
+                  setAbsentIds([]);
+                  setReasons({});
+                }}
+                className="px-3 py-2 text-xs font-semibold text-teal-700 bg-teal-50 rounded-lg hover:bg-teal-100 disabled:opacity-50"
+              >
+                Mark All Present (Nil)
+              </button>
+            </div>
 
-      {feedback && (
-        <div className="p-3 rounded-lg bg-teal-50 border border-teal-200 text-xs text-teal-800">
-          {feedback}
-        </div>
-      )}
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving || !selectedClassId || attendanceBlocked}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 text-white text-sm font-semibold rounded-lg hover:bg-teal-700 disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" />
+              {saving ? 'Saving...' : 'Save Attendance'}
+            </button>
+          </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              <th className="py-3 px-4">Roll No</th>
-              <th className="py-3 px-4">Student</th>
-              <th className="py-3 px-4">Status</th>
-              <th className="py-3 px-4">Absence Reason</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-sm">
-            {classStudents.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="py-10 text-center text-slate-500">
-                  No students in this class.
-                </td>
-              </tr>
-            ) : (
-              classStudents.map((st) => {
-                const isAbsent = absentIds.includes(st.id);
-                return (
-                  <tr key={st.id}>
-                    <td className="py-3 px-4 font-mono text-xs text-slate-600 tabular-nums">
-                      {st.rollNo}
-                    </td>
-                    <td className="py-3 px-4 font-medium text-slate-900">{st.fullName}</td>
-                    <td className="py-3 px-4">
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={isAbsent}
-                          onChange={(e) =>
-                            setAbsentIds((prev) =>
-                              e.target.checked
-                                ? [...prev, st.id]
-                                : prev.filter((id) => id !== st.id)
-                            )
-                          }
-                        />
-                        <span
-                          className={`text-xs font-semibold ${
-                            isAbsent ? 'text-rose-600' : 'text-emerald-700'
-                          }`}
-                        >
-                          {isAbsent ? 'Absent' : 'Present'}
-                        </span>
-                      </label>
-                    </td>
-                    <td className="py-3 px-4">
-                      {isAbsent ? (
-                        <input
-                          type="text"
-                          maxLength={200}
-                          value={reasons[st.id] || ''}
-                          onChange={(e) =>
-                            setReasons((prev) => ({ ...prev, [st.id]: e.target.value }))
-                          }
-                          placeholder="Reason for absence"
-                          className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg"
-                        />
-                      ) : (
-                        <span className="text-xs text-slate-400">—</span>
-                      )}
+          {isFutureDate && (
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>Future date attendance entry is not allowed. Please select today or an earlier date.</span>
+            </div>
+          )}
+
+          {!isFutureDate && activeLeave && (
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>
+                N/A — {selectedDate} is marked as a Leave Period
+                {activeLeave.reason ? ` (${activeLeave.reason})` : ''}. Attendance entry is disabled.
+              </span>
+            </div>
+          )}
+
+          {!attendanceBlocked && outsideClassDates && selectedClassObj && (
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>
+                Note: {selectedDate} is outside {selectedClassObj.name}&apos;s configured dates ({selectedClassObj.startDate || '—'} to {selectedClassObj.endDate || '—'}).
+              </span>
+            </div>
+          )}
+
+          {feedback && (
+            <div className="p-3 rounded-lg bg-teal-50 border border-teal-200 text-xs text-teal-800">
+              {feedback}
+            </div>
+          )}
+
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-4">Roll No</th>
+                  <th className="py-3 px-4">Student</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Absence Reason &amp; Parent SMS</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {classStudents.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-10 text-center text-slate-500">
+                      No students in this class.
                     </td>
                   </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+                ) : (
+                  classStudents.map((st) => {
+                    const isAbsent = absentIds.includes(st.id);
+                    const phone = (st.parentPhone || st.phone || '').replace(/[^\d+]/g, '').trim();
+                    const smsHref = isAbsent
+                      ? buildAbsenceSmsHref(st.fullName, phone, selectedDate, false)
+                      : null;
+                    return (
+                      <tr key={st.id}>
+                        <td className="py-3 px-4 font-mono text-xs text-slate-600 tabular-nums">
+                          {st.rollNo}
+                        </td>
+                        <td className="py-3 px-4 font-medium text-slate-900">{st.fullName}</td>
+                        <td className="py-3 px-4">
+                          <label className="inline-flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={isAbsent}
+                              onChange={(e) =>
+                                setAbsentIds((prev) =>
+                                  e.target.checked
+                                    ? [...prev, st.id]
+                                    : prev.filter((id) => id !== st.id)
+                                )
+                              }
+                            />
+                            <span
+                              className={`text-xs font-semibold ${
+                                isAbsent ? 'text-rose-600' : 'text-emerald-700'
+                              }`}
+                            >
+                              {isAbsent ? 'Absent' : 'Present'}
+                            </span>
+                          </label>
+                        </td>
+                        <td className="py-3 px-4">
+                          {isAbsent ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="text"
+                                maxLength={200}
+                                value={reasons[st.id] || ''}
+                                onChange={(e) =>
+                                  setReasons((prev) => ({ ...prev, [st.id]: e.target.value }))
+                                }
+                                placeholder="Reason for absence"
+                                className="flex-1 min-w-[160px] px-3 py-1.5 text-sm border border-slate-200 rounded-lg"
+                              />
+                              {smsHref && (
+                                <a
+                                  href={smsHref}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-amber-50 border border-amber-300 text-amber-900 rounded-lg hover:bg-amber-100 whitespace-nowrap"
+                                >
+                                  <MessageSquare className="w-3.5 h-3.5 text-amber-700" />
+                                  {language === 'om' ? 'SMS Maatii' : 'Alert Parent'}
+                                </a>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#0b3936]">
+              {language === 'om'
+                ? `Cuunfaa Hordoffii Ji’a ${selectedMonth}`
+                : `Monthly Attendance Report (${selectedMonth})`}
+            </span>
+            <span className="text-slate-600 tabular-nums">
+              {monthlyReport.totalDays} {language === 'om' ? 'guyyaa galmaa’e' : 'days recorded'}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-4">Roll No</th>
+                  <th className="py-3 px-4">{language === 'om' ? 'Barataa' : 'Student'}</th>
+                  <th className="py-3 px-4 text-right">{language === 'om' ? 'Argaman' : 'Present'}</th>
+                  <th className="py-3 px-4 text-right">{language === 'om' ? 'Hafan' : 'Absent'}</th>
+                  <th className="py-3 px-4 text-right">%</th>
+                  <th className="py-3 px-4 text-right">{language === 'om' ? 'Akeekkachiisa SMS' : 'SMS Alert'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {monthlyReport.rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-500 text-xs">
+                      {language === 'om'
+                        ? 'Kutaa kana keessa barattoonni hin jiran.'
+                        : 'No students found for this class.'}
+                    </td>
+                  </tr>
+                ) : (
+                  monthlyReport.rows.map((r) => {
+                    const isRisk = r.absentDays >= 3;
+                    const smsHref = buildAbsenceSmsHref(
+                      r.fullName,
+                      r.parentPhone,
+                      String(r.absentDays),
+                      true
+                    );
+                    return (
+                      <tr key={r.studentId} className={isRisk ? 'bg-rose-50/40' : ''}>
+                        <td className="py-3 px-4 font-mono text-xs text-slate-600">{r.rollNo}</td>
+                        <td className="py-3 px-4 font-semibold text-slate-900">
+                          {r.fullName}
+                          {isRisk && (
+                            <span className="ml-2 px-1.5 py-0.5 text-[10px] font-bold bg-rose-100 text-rose-700 rounded">
+                              {language === 'om' ? 'Hafuu Baay’ate' : 'Repeat Absent'}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right tabular-nums text-emerald-700 font-semibold">
+                          {r.presentDays}
+                        </td>
+                        <td className="py-3 px-4 text-right tabular-nums text-rose-600 font-bold">
+                          {r.absentDays}
+                        </td>
+                        <td className="py-3 px-4 text-right tabular-nums font-bold text-[#0b3936]">
+                          {r.rate !== null ? `${r.rate}%` : '—'}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          {r.absentDays > 0 && smsHref ? (
+                            <a
+                              href={smsHref}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-amber-50 border border-amber-300 text-amber-900 rounded-lg hover:bg-amber-100 whitespace-nowrap"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5 text-amber-700" />
+                              {language === 'om' ? 'SMS Ergi' : 'Send SMS'}
+                            </a>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

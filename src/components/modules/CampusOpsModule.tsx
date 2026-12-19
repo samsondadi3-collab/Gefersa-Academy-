@@ -6,12 +6,19 @@ import {
   Bus,
   Calendar,
   Camera,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
   CreditCard,
   Database,
+  Download,
   GraduationCap,
+  MessageSquare,
   Pencil,
   Plus,
   Save,
+  Send,
   ShieldCheck,
   Trash2,
   UserCheck,
@@ -37,6 +44,7 @@ import {
   type SchoolEvent,
   type TransportRoute,
 } from '../../types/school';
+import { SchoolBackupPanel } from './SchoolBackupPanel';
 
 export function EventsModule({ globalSearch }: { globalSearch: string }) {
   const { user, effectiveRole, language } = useAuth();
@@ -373,11 +381,33 @@ export function EventsModule({ globalSearch }: { globalSearch: string }) {
   );
 }
 
-export function NotifyModule({ globalSearch }: { globalSearch: string }) {
-  const { user, userProfile, effectiveRole } = useAuth();
-  const { notifications, classes } = useSchoolData();
-  const canSend = effectiveRole === 'admin' || effectiveRole === 'teacher';
+function sanitizeSmsPhone(raw?: string): string {
+  if (!raw) return '';
+  return raw.replace(/[^\d+]/g, '').trim();
+}
 
+function getSmsMetrics(text: string) {
+  // Standard GSM-7 basic character set check (Ethiopic / smart quotes / emojis trigger Unicode UCS-2)
+  const isGsm = /^[\n\r\x20-\x7E£¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ¤ÄÖÑÜ§¿äöñüà]*$/.test(text);
+  const length = text.length;
+  const singleLimit = isGsm ? 160 : 70;
+  const multiLimit = isGsm ? 153 : 67;
+  const segments = length === 0 ? 0 : length <= singleLimit ? 1 : Math.ceil(length / multiLimit);
+  return { isGsm, length, singleLimit, multiLimit, segments };
+}
+
+function escapeCsvCell(value: string): string {
+  const safe = value.replace(/"/g, '""');
+  return `"${safe}"`;
+}
+
+export function NotifyModule({ globalSearch }: { globalSearch: string }) {
+  const { user, userProfile, effectiveRole, language, settings } = useAuth();
+  const { notifications, classes, students, payments } = useSchoolData();
+  const canSend = effectiveRole === 'admin' || effectiveRole === 'teacher';
+  const schoolName = settings?.schoolName || 'Gefersa Academy';
+
+  const [activeTab, setActiveTab] = useState<'notices' | 'sms'>('notices');
   const [audienceFilter, setAudienceFilter] = useState<'all_audiences' | 'all' | 'teacher' | 'student' | 'parent' | 'class'>('all_audiences');
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -388,6 +418,122 @@ export function NotifyModule({ globalSearch }: { globalSearch: string }) {
     classId: '',
     type: 'notice' as 'notice' | 'email' | 'sms',
   });
+
+  // Parent SMS Console state
+  const [smsAudience, setSmsAudience] = useState<'all_parents' | 'class' | 'unpaid_fees' | 'single'>('all_parents');
+  const [smsClassId, setSmsClassId] = useState('');
+  const [smsStudentId, setSmsStudentId] = useState('');
+  const [smsSubject, setSmsSubject] = useState('');
+  const [smsBody, setSmsBody] = useState('');
+  const [smsSaving, setSmsSaving] = useState(false);
+  const [smsFeedback, setSmsFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [showRecipients, setShowRecipients] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<'numbers' | 'message' | null>(null);
+  const [gatewayStatus, setGatewayStatus] = useState<{
+    checked: boolean;
+    configured: boolean;
+    provider: string | null;
+  }>({ checked: false, configured: false, provider: null });
+  const [gatewaySending, setGatewaySending] = useState(false);
+
+  useEffect(() => {
+    if (!canSend || activeTab !== 'sms') return;
+    let active = true;
+    fetch('/api/sms/status')
+      .then((res) => (res.ok ? res.json() : { configured: false, provider: null }))
+      .then((data: { configured?: boolean; provider?: string | null }) => {
+        if (active) {
+          setGatewayStatus({
+            checked: true,
+            configured: Boolean(data.configured),
+            provider: data.provider || null,
+          });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setGatewayStatus({ checked: true, configured: false, provider: null });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [canSend, activeTab]);
+
+  const handleSendDirectGateway = async () => {
+    if (!user) return;
+    if (smsRecipients.length === 0 || !smsBody.trim()) {
+      setSmsFeedback({
+        type: 'err',
+        text:
+          language === 'om'
+            ? 'Jalqaba lakkoofsa bilbilaa maatii fi ergaa SMS guutaa.'
+            : 'Select recipients with phone numbers and enter a message first.',
+      });
+      return;
+    }
+    setGatewaySending(true);
+    setSmsFeedback(null);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/sms/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          recipients: smsRecipients.map((r) => r.phone),
+          message: smsBody.trim(),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        sent?: number;
+        failed?: number;
+        provider?: string;
+      };
+      if (!res.ok) {
+        setSmsFeedback({
+          type: 'err',
+          text:
+            data.error ||
+            (language === 'om'
+              ? 'SMS kallattiin erguun hin danda’amne.'
+              : 'Direct SMS dispatch failed.'),
+        });
+        return;
+      }
+      setSmsFeedback({
+        type: 'ok',
+        text:
+          language === 'om'
+            ? `Karaa ${data.provider || 'SMS Gateway'}: ergame ${data.sent ?? 0}, kufe ${data.failed ?? 0}.`
+            : `Sent via ${data.provider || 'SMS Gateway'}: ${data.sent ?? 0} delivered, ${data.failed ?? 0} failed.`,
+      });
+      // Save dispatch log to Firestore notifications
+      await setDoc(doc(db, 'notifications', generateDocId('sms')), {
+        subject: (smsSubject.trim() || 'Direct Gateway SMS').slice(0, VALIDATION_LIMITS.notifySubjectMax),
+        message: smsBody.trim().slice(0, VALIDATION_LIMITS.notifyMessageMax),
+        receiverType: smsAudience === 'class' ? 'class' : 'parent',
+        classId: smsAudience === 'class' ? smsClassId : '',
+        type: 'sms',
+        senderName: (userProfile?.displayName || schoolName).slice(0, 120),
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      setSmsFeedback({
+        type: 'err',
+        text:
+          language === 'om'
+            ? 'Tajaajila SMS Gateway waliin wal-qunnamuun hin danda’amne.'
+            : 'Unable to reach SMS gateway server.',
+      });
+    } finally {
+      setGatewaySending(false);
+    }
+  };
 
   const filteredNotices = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
@@ -403,6 +549,225 @@ export function NotifyModule({ globalSearch }: { globalSearch: string }) {
     });
   }, [notifications, effectiveRole, audienceFilter, globalSearch]);
 
+  const smsHistory = useMemo(
+    () => notifications.filter((n) => n.type === 'sms'),
+    [notifications]
+  );
+
+  const unpaidStudentIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of payments) {
+      if (p.status !== 'paid' && p.studentId) {
+        ids.add(p.studentId);
+      }
+    }
+    return ids;
+  }, [payments]);
+
+  const smsRecipients = useMemo(() => {
+    const matched = students.filter((s) => {
+      if (smsAudience === 'class') return Boolean(smsClassId) && s.classId === smsClassId;
+      if (smsAudience === 'unpaid_fees') return unpaidStudentIds.has(s.id);
+      if (smsAudience === 'single') return Boolean(smsStudentId) && s.id === smsStudentId;
+      return true;
+    });
+
+    const seenPhones = new Set<string>();
+    const list: Array<{
+      studentId: string;
+      studentName: string;
+      admNo: string;
+      className: string;
+      parentName: string;
+      phone: string;
+    }> = [];
+
+    for (const s of matched) {
+      const phone = sanitizeSmsPhone(s.parentPhone || s.phone);
+      if (!phone || seenPhones.has(phone)) continue;
+      seenPhones.add(phone);
+      const clsName = classes.find((c) => c.id === s.classId)?.name || s.className || s.classId || '';
+      list.push({
+        studentId: s.id,
+        studentName: s.fullName || s.id,
+        admNo: s.rollNo || '',
+        className: clsName,
+        parentName: s.parentName || (language === 'om' ? 'Maatii Barataa' : 'Parent/Guardian'),
+        phone,
+      });
+    }
+    return list;
+  }, [students, classes, smsAudience, smsClassId, smsStudentId, unpaidStudentIds, language]);
+
+  const smsTemplates = useMemo(
+    () => [
+      {
+        id: 'exam',
+        label: language === 'om' ? 'Yaadachiisa Qormaataa' : 'Exam Reminder',
+        subject: language === 'om' ? 'Yaadachiisa Qormaataa' : 'Exam Schedule Reminder',
+        body:
+          language === 'om'
+            ? `Maatii kabajamoo, qormaatni itti aanu ${schoolName} keessatti dhiyootti jalqaba. Maaloo barataa keessan qopheessaa, yeroon akka dhufan godhaa. Galatoomaa.`
+            : `Dear Parent, upcoming exams at ${schoolName} begin soon. Please ensure your child revises and arrives on time. Thank you.`,
+      },
+      {
+        id: 'meeting',
+        label: language === 'om' ? 'Walgahii Maatii' : 'Parent Meeting',
+        subject: language === 'om' ? 'Waamicha Walgahii Maatii' : 'Parent-Teacher Meeting',
+        body:
+          language === 'om'
+            ? `Maatii kabajamoo, walgahiin maatii fi barsiisotaa ${schoolName} keessatti geggeeffama. Argamuun keessan barnoota barataa keessaniif murteessaadha. Galatoomaa.`
+            : `Dear Parent, you are invited to a Parent-Teacher meeting at ${schoolName}. Your attendance is important for your child's progress. Thank you.`,
+      },
+      {
+        id: 'fee',
+        label: language === 'om' ? 'Yaadachiisa Kaffaltii' : 'Fee Reminder',
+        subject: language === 'om' ? 'Yaadachiisa Kaffaltii Mana Barumsaa' : 'School Fee Reminder',
+        body:
+          language === 'om'
+            ? `Maatii kabajamoo, kaffaltiin mana barumsaa ji'aa kan ${schoolName} hin xumuramne akka jiru isin yaadachiisna. Maaloo karaa baankii keenyaa kaffaltanii nagahee upload godhaa.`
+            : `Dear Parent, this is a polite reminder from ${schoolName} regarding pending school fees. Please settle via our bank accounts and upload the receipt slip.`,
+      },
+      {
+        id: 'absence',
+        label: language === 'om' ? 'Hordoffii Hafuu' : 'Absence Alert',
+        subject: language === 'om' ? 'Beeksisa Hafuu Barataa' : 'Student Absence Notice',
+        body:
+          language === 'om'
+            ? `Maatii kabajamoo, barataan keessan har'a ${schoolName} irraa hafaniiru. Nagaa isaanii nuuf mirkaneessaa ykn waajjira mana barumsaa nu qunnamaa.`
+            : `Dear Parent, your child was recorded absent today at ${schoolName}. Please confirm their wellbeing or contact the school office.`,
+      },
+      {
+        id: 'result',
+        label: language === 'om' ? 'Qabxii & Sertifikettii' : 'Results & Certificate',
+        subject: language === 'om' ? 'Qabxii fi Sertifiketti Qophaa’eera' : 'Results & Certificate Ready',
+        body:
+          language === 'om'
+            ? `Baga gammaddan! Qabxiin (Ida'ama, Aveerejjii, Sadarkaa) fi sertifikettiin barataa keessanii ${schoolName} keessatti qophaa'eera. Maaloo poortaalii irratti ilaalaa.`
+            : `Congratulations! Your child's term results (Total, Average, Rank) and certificate are ready at ${schoolName}. Please check the school portal.`,
+      },
+      {
+        id: 'holiday',
+        label: language === 'om' ? 'Ayyaana / Boqonnaa' : 'School Holiday',
+        subject: language === 'om' ? 'Beeksisa Boqonnaa / Ayyaanaa' : 'School Holiday Notice',
+        body:
+          language === 'om'
+            ? `Maatii kabajamoo, sababa ayyaanaa/boqonnaa tiin manni barumsaa ${schoolName} ni cufama. Guyyaa itti deebi'amu isin beeksifna. Ayyaana gaarii!`
+            : `Dear Parent, ${schoolName} will be closed for the upcoming holiday. We will share the reopening reminder shortly. Wishing you a pleasant break!`,
+      },
+    ],
+    [language, schoolName]
+  );
+
+  const smsMetrics = useMemo(() => getSmsMetrics(smsBody), [smsBody]);
+
+  const smsHref = useMemo(() => {
+    const phones = smsRecipients.map((r) => r.phone).join(',');
+    const body = encodeURIComponent(smsBody.trim());
+    if (!phones) return '#';
+    return `sms:${phones}${body ? `?body=${body}` : ''}`;
+  }, [smsRecipients, smsBody]);
+
+  const copyText = async (text: string, key: 'numbers' | 'message') => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedKey(key);
+    window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2200);
+  };
+
+  const handleExportSmsCsv = () => {
+    if (smsRecipients.length === 0) {
+      setSmsFeedback({
+        type: 'err',
+        text:
+          language === 'om'
+            ? 'Lakkoofsi bilbilaa maatii garee filatame keessatti hin argamne.'
+            : 'No parent phone numbers found for the selected audience.',
+      });
+      return;
+    }
+    const header = 'Parent Name,Student Name,Adm No,Grade,Phone,Message\n';
+    const rows = smsRecipients
+      .map((r) =>
+        [
+          escapeCsvCell(r.parentName),
+          escapeCsvCell(r.studentName),
+          escapeCsvCell(r.admNo),
+          escapeCsvCell(r.className),
+          escapeCsvCell(r.phone),
+          escapeCsvCell(smsBody.trim()),
+        ].join(',')
+      )
+      .join('\n');
+    const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Gefersa_Parent_SMS_Batch_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setSmsFeedback({
+      type: 'ok',
+      text:
+        language === 'om'
+          ? `CSV maatii ${smsRecipients.length} AfroMessage / GeezeSMS / Twilio irratti ol-fe'uuf qophaa'eera.`
+          : `Exported Bulk SMS CSV for ${smsRecipients.length} parent numbers (ready for AfroMessage / GeezeSMS / Twilio).`,
+    });
+  };
+
+  const handleLogSmsDispatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const cleanSubject = smsSubject.trim().slice(0, VALIDATION_LIMITS.notifySubjectMax);
+    const cleanMessage = smsBody.trim().slice(0, VALIDATION_LIMITS.notifyMessageMax);
+    if (!cleanSubject || !cleanMessage) {
+      setSmsFeedback({
+        type: 'err',
+        text:
+          language === 'om'
+            ? 'Maaloo mata-duree fi ergaa SMS guutaa.'
+            : 'Please enter both an SMS subject and message body.',
+      });
+      return;
+    }
+    setSmsSaving(true);
+    setSmsFeedback(null);
+    try {
+      await setDoc(doc(db, 'notifications', generateDocId('sms')), {
+        subject: cleanSubject,
+        message: cleanMessage,
+        receiverType: smsAudience === 'class' ? 'class' : 'parent',
+        classId: smsAudience === 'class' ? smsClassId : '',
+        type: 'sms',
+        senderName: (userProfile?.displayName || schoolName).slice(0, 120),
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+      });
+      setSmsFeedback({
+        type: 'ok',
+        text:
+          language === 'om'
+            ? `Galmeen SMS maatii ${smsRecipients.length} Firestore keessatti olkaa'ameera.`
+            : `SMS dispatch logged to history (${smsRecipients.length} matched parent phones).`,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'notifications');
+    } finally {
+      setSmsSaving(false);
+    }
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
@@ -414,7 +779,7 @@ export function NotifyModule({ globalSearch }: { globalSearch: string }) {
         receiverType: form.receiverType,
         classId: form.receiverType === 'class' ? form.classId : '',
         type: form.type,
-        senderName: (userProfile?.displayName || 'Gefersa Academy').slice(0, 120),
+        senderName: (userProfile?.displayName || schoolName).slice(0, 120),
         createdBy: user.uid,
         createdAt: serverTimestamp(),
       });
@@ -437,12 +802,49 @@ export function NotifyModule({ globalSearch }: { globalSearch: string }) {
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="text-sm text-slate-600 tabular-nums">
-            {filteredNotices.length} school announcements
-          </div>
-          {effectiveRole === 'admin' && (
+      {/* Header & Mode Switcher */}
+      <div className="bg-white border border-[#e2e8e5] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {canSend ? (
+            <div className="inline-flex items-center p-1 bg-[#f6f8f7] border border-[#dce4e0] rounded-lg">
+              <button
+                type="button"
+                onClick={() => setActiveTab('notices')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                  activeTab === 'notices'
+                    ? 'bg-[#0b3936] text-white'
+                    : 'text-slate-600 hover:text-[#0f2422]'
+                }`}
+              >
+                <Bell className="w-3.5 h-3.5" />
+                {language === 'om'
+                  ? `Beeksisawwan (${filteredNotices.length})`
+                  : `Announcements (${filteredNotices.length})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('sms')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                  activeTab === 'sms'
+                    ? 'bg-[#0b3936] text-white'
+                    : 'text-slate-600 hover:text-[#0f2422]'
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                {language === 'om'
+                  ? `SMS Maatii (${smsHistory.length})`
+                  : `Parent SMS (${smsHistory.length})`}
+              </button>
+            </div>
+          ) : (
+            <div className="text-sm font-medium text-[#0f2422] tabular-nums">
+              {language === 'om'
+                ? `Beeksisawwan mana barumsaa ${filteredNotices.length}`
+                : `${filteredNotices.length} school announcements`}
+            </div>
+          )}
+
+          {activeTab === 'notices' && effectiveRole === 'admin' && (
             <select
               value={audienceFilter}
               onChange={(e) =>
@@ -450,72 +852,518 @@ export function NotifyModule({ globalSearch }: { globalSearch: string }) {
                   e.target.value as 'all_audiences' | 'all' | 'teacher' | 'student' | 'parent' | 'class'
                 )
               }
-              className="px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
+              className="px-3 py-1.5 text-xs border border-[#dce4e0] rounded-lg bg-white text-slate-700"
             >
-              <option value="all_audiences">All Audiences</option>
-              <option value="all">All School Members</option>
-              <option value="teacher">Teachers Only</option>
-              <option value="student">Students Only</option>
-              <option value="parent">Parents Only</option>
-              <option value="class">Specific Class</option>
+              <option value="all_audiences">{language === 'om' ? 'Hunda' : 'All Audiences'}</option>
+              <option value="all">{language === 'om' ? 'Miseensota Hunda' : 'All School Members'}</option>
+              <option value="teacher">{language === 'om' ? 'Barsiisota Qofa' : 'Teachers Only'}</option>
+              <option value="student">{language === 'om' ? 'Barattoota Qofa' : 'Students Only'}</option>
+              <option value="parent">{language === 'om' ? 'Maatii Qofa' : 'Parents Only'}</option>
+              <option value="class">{language === 'om' ? 'Kutaa Tokko' : 'Specific Class'}</option>
             </select>
           )}
         </div>
-        {canSend && (
+
+        {canSend && activeTab === 'notices' && (
           <button
             type="button"
             onClick={() => setModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 text-white text-sm font-semibold rounded-lg hover:bg-teal-700"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0d7c66] text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-[#0a6351] whitespace-nowrap shrink-0"
           >
             <Bell className="w-4 h-4" />
-            Send Announcement
+            {language === 'om' ? 'Beeksisa Ergi' : 'Send Announcement'}
           </button>
         )}
       </div>
 
-      <div className="space-y-3">
-        {filteredNotices.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
-            No announcements published yet.
-          </div>
-        ) : (
-          filteredNotices.map((n) => (
-            <div key={n.id} className="bg-white border border-slate-200 rounded-xl p-5 flex items-start justify-between gap-4">
-              <div>
-                <div className="text-xs text-slate-500 mb-1">
-                  <span className="font-semibold text-teal-700 uppercase">{n.type}</span> · To:{' '}
-                  <span className="capitalize">{n.receiverType}</span>
-                  {n.classId
-                    ? ` (${classes.find((c) => c.id === n.classId)?.name || n.classId})`
-                    : ''}
-                  {' · '}
-                  {n.senderName || 'Administration'}
+      {/* TAB 1: Announcements List */}
+      {activeTab === 'notices' && (
+        <div className="space-y-3">
+          {filteredNotices.length === 0 ? (
+            <div className="bg-white border border-[#e2e8e5] rounded-xl p-10 text-center text-sm text-slate-500">
+              {language === 'om'
+                ? 'Beeksisni kanaan dura maxxanfame hin jiru.'
+                : 'No announcements published yet.'}
+            </div>
+          ) : (
+            filteredNotices.map((n) => (
+              <div
+                key={n.id}
+                className="bg-white border border-[#e2e8e5] rounded-xl p-5 flex items-start justify-between gap-4"
+              >
+                <div>
+                  <div className="text-xs text-slate-500 mb-1">
+                    <span
+                      className={`font-semibold uppercase ${
+                        n.type === 'sms' ? 'text-amber-700' : 'text-[#0d7c66]'
+                      }`}
+                    >
+                      {n.type}
+                    </span>{' '}
+                    · {language === 'om' ? 'Gara:' : 'To:'}{' '}
+                    <span className="capitalize">{n.receiverType}</span>
+                    {n.classId
+                      ? ` (${classes.find((c) => c.id === n.classId)?.name || n.classId})`
+                      : ''}
+                    {' · '}
+                    {n.senderName || (language === 'om' ? 'Bulchiinsa Mana Barumsaa' : 'Administration')}
+                  </div>
+                  <h4 className="text-base font-bold text-[#0f2422] font-heading">{n.subject}</h4>
+                  <p className="text-sm text-slate-600 mt-1.5 leading-relaxed whitespace-pre-line">
+                    {n.message}
+                  </p>
                 </div>
-                <h4 className="text-base font-bold text-slate-900 font-heading">{n.subject}</h4>
-                <p className="text-sm text-slate-600 mt-1.5 leading-relaxed whitespace-pre-line">
-                  {n.message}
+                {canSend && (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(n.id)}
+                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg shrink-0"
+                    title={language === 'om' ? 'Beeksisa haqi' : 'Delete notice'}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: Parent SMS Messaging Console */}
+      {canSend && activeTab === 'sms' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <form
+            onSubmit={handleLogSmsDispatch}
+            className="lg:col-span-2 bg-white border border-[#e2e8e5] rounded-xl overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-[#e2e8e5] bg-[#0b3936] text-white flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold font-heading flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-[#6ee7b7]" />
+                  {language === 'om'
+                    ? 'Ergaa Guutuu Karaa SMS Maatii Barattootaaf'
+                    : 'Parent Bulk & Direct SMS Console'}
+                </h3>
+                <p className="text-xs text-emerald-100/90 mt-0.5">
+                  {language === 'om'
+                    ? 'Yeroo barbaadameetti ergaa guutuu bilbila maatii irratti erguuf, CSV baasuuf fi galmee olkaa’uuf.'
+                    : 'Compose messages anytime, open native SMS app, export gateway CSV, and log dispatches.'}
                 </p>
               </div>
-              {canSend && (
+              <div className="text-xs font-semibold tabular-nums bg-white/10 border border-white/20 px-2.5 py-1 rounded-lg">
+                {smsRecipients.length}{' '}
+                {language === 'om' ? 'lakkoofsa maatii' : 'parent numbers'}
+              </div>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {smsFeedback && (
+                <div
+                  className={`p-3 rounded-lg text-xs font-medium border flex items-center justify-between gap-2 ${
+                    smsFeedback.type === 'ok'
+                      ? 'bg-[#e8f5f1] border-[#b9ddd2] text-[#0b5546]'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                  }`}
+                >
+                  <span>{smsFeedback.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSmsFeedback(null)}
+                    className="font-bold px-1"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+
+              {/* Audience Selection */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {language === 'om' ? 'Garee Maatii Filadhu' : 'Recipient Audience'}
+                  </label>
+                  <select
+                    value={smsAudience}
+                    onChange={(e) =>
+                      setSmsAudience(
+                        e.target.value as 'all_parents' | 'class' | 'unpaid_fees' | 'single'
+                      )
+                    }
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+                  >
+                    <option value="all_parents">
+                      {language === 'om' ? 'Maatii Barattootaa Hunda' : 'All Parents (with phone)'}
+                    </option>
+                    <option value="class">
+                      {language === 'om' ? 'Maatii Kutaa Tokkoo' : 'Specific Grade / Class'}
+                    </option>
+                    <option value="unpaid_fees">
+                      {language === 'om'
+                        ? `Maatii Kaffaltii Hin Xumurre (${unpaidStudentIds.size})`
+                        : `Parents with Unpaid/Pending Fees (${unpaidStudentIds.size})`}
+                    </option>
+                    <option value="single">
+                      {language === 'om' ? 'Maatii / Barataa Tokko' : 'Single Student / Parent'}
+                    </option>
+                  </select>
+                </div>
+
+                {smsAudience === 'class' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {language === 'om' ? 'Kutaa Filadhu' : 'Select Class'}
+                    </label>
+                    <select
+                      value={smsClassId}
+                      onChange={(e) => setSmsClassId(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+                    >
+                      <option value="">{language === 'om' ? 'Kutaa filadhu...' : 'Choose class...'}</option>
+                      {classes.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {smsAudience === 'single' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {language === 'om' ? 'Barataa Filadhu' : 'Select Student'}
+                    </label>
+                    <select
+                      value={smsStudentId}
+                      onChange={(e) => setSmsStudentId(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
+                    >
+                      <option value="">{language === 'om' ? 'Barataa filadhu...' : 'Choose student...'}</option>
+                      {students.map((s) => {
+                        const phone = sanitizeSmsPhone(s.parentPhone || s.phone);
+                        return (
+                          <option key={s.id} value={s.id}>
+                            {(s.fullName || s.id)} {phone ? `(${phone})` : '— No phone'}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {/* Matched Recipients Preview Toggle */}
+              <div className="border border-[#dce4e0] rounded-lg bg-[#f6f8f7]">
                 <button
                   type="button"
-                  onClick={() => handleDelete(n.id)}
-                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg shrink-0"
-                  title="Delete notice"
+                  onClick={() => setShowRecipients((v) => !v)}
+                  className="w-full px-3.5 py-2 flex items-center justify-between text-xs font-semibold text-[#0b3936]"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <span className="inline-flex items-center gap-1.5 tabular-nums">
+                    <Users className="w-3.5 h-3.5 text-[#0d7c66]" />
+                    {language === 'om'
+                      ? `Maatii lakkoofsi bilbilaa isaaniitti argame: ${smsRecipients.length}`
+                      : `Matched unique parent phone numbers: ${smsRecipients.length}`}
+                  </span>
+                  {showRecipients ? (
+                    <ChevronUp className="w-4 h-4 text-slate-500" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-500" />
+                  )}
                 </button>
+                {showRecipients && (
+                  <div className="border-t border-[#dce4e0] max-h-44 overflow-y-auto bg-white divide-y divide-slate-100">
+                    {smsRecipients.length === 0 ? (
+                      <p className="p-3 text-xs text-slate-500">
+                        {language === 'om'
+                          ? 'Lakkoofsi bilbilaa galmaa’e hin jiru. Jalqaba galmee barataa keessatti bilbila maatii dabali.'
+                          : 'No matching parent phone numbers found. Add parent phone numbers to student records first.'}
+                      </p>
+                    ) : (
+                      smsRecipients.map((r) => (
+                        <div
+                          key={r.studentId}
+                          className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0 truncate">
+                            <span className="font-semibold text-[#0f2422]">{r.parentName}</span>
+                            <span className="text-slate-500"> · {r.studentName}</span>
+                            {r.className && (
+                              <span className="text-slate-400"> ({r.className})</span>
+                            )}
+                          </div>
+                          <span className="font-mono text-[#0d7c66] tabular-nums shrink-0">
+                            {r.phone}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Quick Bilingual Templates */}
+              <div>
+                <div className="text-xs font-semibold text-slate-700 mb-1.5">
+                  {language === 'om' ? 'Moodeela Ergaa Ariifachiisaa (Templates)' : 'Quick Message Templates'}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {smsTemplates.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => {
+                        setSmsSubject(tpl.subject);
+                        setSmsBody(tpl.body);
+                        setSmsFeedback(null);
+                      }}
+                      className="px-2.5 py-1 text-xs font-medium bg-[#f6f8f7] border border-[#dce4e0] text-[#0b3936] rounded-lg hover:bg-[#e8f5f1] hover:border-[#0d7c66]/40 transition-colors whitespace-nowrap"
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Subject */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {language === 'om' ? 'Mata-duree Ergaa (Galmeef) *' : 'SMS Title / Subject *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={VALIDATION_LIMITS.notifySubjectMax}
+                  value={smsSubject}
+                  onChange={(e) => setSmsSubject(e.target.value)}
+                  placeholder={
+                    language === 'om'
+                      ? 'fkn: Yaadachiisa Qormaata Semisteera 1ffaa'
+                      : 'e.g., Semester 1 Exam Schedule Reminder'
+                  }
+                  className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
+                />
+              </div>
+
+              {/* Message Body with Live Segment Counter */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="text-xs font-semibold text-slate-700">
+                    {language === 'om' ? 'Ergaa Guutuu SMS *' : 'Full SMS Message *'}
+                  </label>
+                  <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                    {smsMetrics.length}/{VALIDATION_LIMITS.notifyMessageMax} ·{' '}
+                    <span className={smsMetrics.segments > 1 ? 'text-amber-700 font-semibold' : 'text-[#0d7c66] font-semibold'}>
+                      {smsMetrics.segments} {language === 'om' ? 'kutaa SMS' : 'SMS seg'}
+                    </span>{' '}
+                    ({smsMetrics.isGsm ? 'GSM-7 · 160/153' : 'Unicode · 70/67'})
+                  </span>
+                </div>
+                <textarea
+                  rows={4}
+                  required
+                  maxLength={VALIDATION_LIMITS.notifyMessageMax}
+                  value={smsBody}
+                  onChange={(e) => setSmsBody(e.target.value)}
+                  placeholder={
+                    language === 'om'
+                      ? 'Ergaa guutuu maatiif ergamu asitti barreessi...'
+                      : 'Write the full SMS message for parents here...'
+                  }
+                  className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg leading-relaxed"
+                />
+              </div>
+
+              {/* Honest SMS Gateway Status & Delivery Notice */}
+              <div
+                className={`p-3 rounded-lg text-xs leading-relaxed border ${
+                  gatewayStatus.configured
+                    ? 'bg-[#e8f5f1] border-[#b9ddd2] text-[#0b5546]'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                }`}
+              >
+                {gatewayStatus.configured
+                  ? language === 'om'
+                    ? `Gateway SMS (${gatewayStatus.provider?.toUpperCase()}) qophaa’eera! "Kallattiin Ergi (API)" cuqaasuun ergaa battalumatti erguu dandeessa.`
+                    : `Direct SMS gateway (${gatewayStatus.provider?.toUpperCase()}) is configured on the server. Click "Send Direct SMS" to dispatch immediately.`
+                  : language === 'om'
+                    ? 'AfroMessage / GeezeSMS API key ammaaf server irratti hin kaa’amne (Settings → Secrets keessatti dabali). Hamma sanaatti "Bani SMS App" ykn "Bulk SMS CSV" fayyadami.'
+                    : 'AfroMessage / GeezeSMS API credentials are not set in server Secrets yet. Use "Open SMS App" or "Export Bulk SMS CSV" in the meantime.'}
+              </div>
+
+              {/* Real Action Buttons */}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {gatewayStatus.configured && (
+                  <button
+                    type="button"
+                    disabled={gatewaySending || smsRecipients.length === 0 || !smsBody.trim()}
+                    onClick={handleSendDirectGateway}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0b3936] text-white rounded-lg hover:bg-[#0d7c66] disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Send className="w-3.5 h-3.5 text-[#6ee7b7]" />
+                    {gatewaySending
+                      ? language === 'om'
+                        ? 'Ergamaa Jira...'
+                        : 'Sending...'
+                      : language === 'om'
+                        ? 'Kallattiin Ergi (API)'
+                        : 'Send Direct SMS'}
+                  </button>
+                )}
+
+                <a
+                  href={smsHref}
+                  onClick={(e) => {
+                    if (smsRecipients.length === 0 || !smsBody.trim()) {
+                      e.preventDefault();
+                      setSmsFeedback({
+                        type: 'err',
+                        text:
+                          language === 'om'
+                            ? 'Jalqaba lakkoofsa maatii fi ergaa SMS guutaa.'
+                            : 'Select recipients with phone numbers and enter a message first.',
+                      });
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap ${
+                    smsRecipients.length > 0 && smsBody.trim()
+                      ? 'bg-[#0d7c66] text-white hover:bg-[#0a6351]'
+                      : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {language === 'om' ? 'Bani SMS App' : 'Open SMS App'}
+                </a>
+
+                <button
+                  type="button"
+                  onClick={handleExportSmsCsv}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#0b3936] text-[#0b3936] bg-white rounded-lg hover:bg-[#f6f8f7] whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {language === 'om' ? 'Bulk SMS CSV Buufadhu' : 'Export Bulk SMS CSV'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => copyText(smsRecipients.map((r) => r.phone).join(', '), 'numbers')}
+                  disabled={smsRecipients.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#dce4e0] text-slate-700 bg-white rounded-lg hover:bg-[#f6f8f7] disabled:opacity-50 whitespace-nowrap"
+                >
+                  {copiedKey === 'numbers' ? (
+                    <Check className="w-3.5 h-3.5 text-[#0d7c66]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  {copiedKey === 'numbers'
+                    ? language === 'om'
+                      ? 'Koppii Ta’e'
+                      : 'Copied'
+                    : language === 'om'
+                      ? 'Lakkoofsota Koppii'
+                      : 'Copy Numbers'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => copyText(smsBody.trim(), 'message')}
+                  disabled={!smsBody.trim()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#dce4e0] text-slate-700 bg-white rounded-lg hover:bg-[#f6f8f7] disabled:opacity-50 whitespace-nowrap"
+                >
+                  {copiedKey === 'message' ? (
+                    <Check className="w-3.5 h-3.5 text-[#0d7c66]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  {copiedKey === 'message'
+                    ? language === 'om'
+                      ? 'Koppii Ta’e'
+                      : 'Copied'
+                    : language === 'om'
+                      ? 'Ergaa Koppii'
+                      : 'Copy Message'}
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={smsSaving}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0b3936] text-white rounded-lg hover:bg-[#0d7c66] disabled:opacity-60 whitespace-nowrap ml-auto"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {smsSaving
+                    ? language === 'om'
+                      ? 'Olkaa’amaa...'
+                      : 'Saving...'
+                    : language === 'om'
+                      ? 'Galmee SMS Olkaa’i'
+                      : 'Log SMS History'}
+                </button>
+              </div>
+            </div>
+          </form>
+
+          {/* SMS History Sidebar */}
+          <aside className="bg-white border border-[#e2e8e5] rounded-xl overflow-hidden flex flex-col">
+            <div className="px-4 py-3.5 border-b border-[#e2e8e5] bg-[#f6f8f7] flex items-center justify-between">
+              <h4 className="text-sm font-bold text-[#0b3936] font-heading">
+                {language === 'om' ? 'Seenaa Ergaa SMS' : 'SMS Dispatch Log'}
+              </h4>
+              <span className="text-xs font-semibold text-[#0d7c66] tabular-nums">
+                {smsHistory.length}
+              </span>
+            </div>
+            <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
+              {smsHistory.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500">
+                  {language === 'om'
+                    ? 'Galmeen SMS kanaan dura olkaa’ame hin jiru.'
+                    : 'No SMS dispatches logged yet.'}
+                </div>
+              ) : (
+                smsHistory.map((item) => (
+                  <div key={item.id} className="p-4 space-y-1.5 hover:bg-[#f6f8f7]/60">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#0f2422] truncate">
+                          {item.subject}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          <span className="capitalize">{item.receiverType}</span>
+                          {item.classId
+                            ? ` (${classes.find((c) => c.id === item.classId)?.name || item.classId})`
+                            : ''}
+                          {' · '}
+                          {item.senderName || schoolName}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item.id)}
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                        title={language === 'om' ? 'Haqi' : 'Delete log'}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                      {item.message}
+                    </p>
+                  </div>
+                ))
               )}
             </div>
-          ))
-        )}
-      </div>
+          </aside>
+        </div>
+      )}
 
+      {/* Existing Announcement Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-lg">
+          <div className="bg-white border border-[#e2e8e5] rounded-2xl max-w-lg w-full p-6 shadow-lg">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-slate-900 font-heading">Publish Announcement</h3>
+              <h3 className="text-lg font-bold text-[#0b3936] font-heading">
+                {language === 'om' ? 'Beeksisa Haaraa Maxxansi' : 'Publish Announcement'}
+              </h3>
               <button type="button" onClick={() => setModalOpen(false)} className="p-1 text-slate-400">
                 <X className="w-5 h-5" />
               </button>
@@ -523,7 +1371,9 @@ export function NotifyModule({ globalSearch }: { globalSearch: string }) {
             <form onSubmit={handleSend} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Audience</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {language === 'om' ? 'Garee' : 'Audience'}
+                  </label>
                   <select
                     value={form.receiverType}
                     onChange={(e) =>
@@ -532,41 +1382,45 @@ export function NotifyModule({ globalSearch }: { globalSearch: string }) {
                         receiverType: e.target.value as 'all' | 'teacher' | 'student' | 'parent' | 'class',
                       })
                     }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
                   >
-                    <option value="all">All School Members</option>
-                    <option value="teacher">Teachers Only</option>
-                    <option value="student">Students Only</option>
-                    <option value="parent">Parents Only</option>
-                    <option value="class">Specific Class</option>
+                    <option value="all">{language === 'om' ? 'Miseensota Hunda' : 'All School Members'}</option>
+                    <option value="teacher">{language === 'om' ? 'Barsiisota Qofa' : 'Teachers Only'}</option>
+                    <option value="student">{language === 'om' ? 'Barattoota Qofa' : 'Students Only'}</option>
+                    <option value="parent">{language === 'om' ? 'Maatii Qofa' : 'Parents Only'}</option>
+                    <option value="class">{language === 'om' ? 'Kutaa Tokko' : 'Specific Class'}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Channel</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {language === 'om' ? 'Karaa' : 'Channel'}
+                  </label>
                   <select
                     value={form.type}
                     onChange={(e) =>
                       setForm({ ...form, type: e.target.value as 'notice' | 'email' | 'sms' })
                     }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
                   >
-                    <option value="notice">Portal Notice</option>
-                    <option value="email">Email Bulletin</option>
-                    <option value="sms">SMS Alert</option>
+                    <option value="notice">{language === 'om' ? 'Beeksisa Poortaalii' : 'Portal Notice'}</option>
+                    <option value="email">{language === 'om' ? 'Ergaa Imeelii' : 'Email Bulletin'}</option>
+                    <option value="sms">{language === 'om' ? 'Akeekkachiisa SMS' : 'SMS Alert'}</option>
                   </select>
                 </div>
               </div>
 
               {form.receiverType === 'class' && (
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Select Class</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {language === 'om' ? 'Kutaa Filadhu' : 'Select Class'}
+                  </label>
                   <select
                     required
                     value={form.classId}
                     onChange={(e) => setForm({ ...form, classId: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
                   >
-                    <option value="">Choose class</option>
+                    <option value="">{language === 'om' ? 'Kutaa filadhu' : 'Choose class'}</option>
                     {classes.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -577,26 +1431,30 @@ export function NotifyModule({ globalSearch }: { globalSearch: string }) {
               )}
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Subject *</label>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {language === 'om' ? 'Mata-duree *' : 'Subject *'}
+                </label>
                 <input
                   type="text"
                   required
                   maxLength={160}
                   value={form.subject}
                   onChange={(e) => setForm({ ...form, subject: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Message *</label>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {language === 'om' ? 'Ergaa *' : 'Message *'}
+                </label>
                 <textarea
                   rows={4}
                   required
                   maxLength={1500}
                   value={form.message}
                   onChange={(e) => setForm({ ...form, message: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                 />
               </div>
 
@@ -606,14 +1464,20 @@ export function NotifyModule({ globalSearch }: { globalSearch: string }) {
                   onClick={() => setModalOpen(false)}
                   className="px-4 py-2 text-sm font-medium text-slate-700 border border-slate-200 rounded-lg"
                 >
-                  Cancel
+                  {language === 'om' ? 'Haqi' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700"
+                  className="px-4 py-2 text-sm font-semibold text-white bg-[#0d7c66] rounded-lg hover:bg-[#0a6351]"
                 >
-                  {saving ? 'Sending...' : 'Publish Notice'}
+                  {saving
+                    ? language === 'om'
+                      ? 'Ergamaa...'
+                      : 'Sending...'
+                    : language === 'om'
+                      ? 'Beeksisa Maxxansi'
+                      : 'Publish Notice'}
                 </button>
               </div>
             </form>
@@ -1780,6 +2644,8 @@ export function SettingsModule() {
           </div>
         </form>
       )}
+
+      <SchoolBackupPanel />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import {
   Award,
   BarChart3,
   Bell,
+  BookCheck,
   BookOpen,
   Bus,
   Calendar,
@@ -25,6 +26,7 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Package,
   ScrollText,
   Search,
   Send,
@@ -157,6 +159,9 @@ export function AppShell({
           label: language === 'om' ? 'Maatiriyaalii & Beeksisa' : 'Materials & Notices',
           items: [
             { id: 'documents', icon: FileText, roles: ['admin'] },
+            { id: 'homework', icon: BookCheck, roles: ['admin'] },
+            { id: 'behavior', icon: Award, roles: ['admin'] },
+            { id: 'inventory', icon: Package, roles: ['admin'] },
             { id: 'notify', icon: Bell, roles: ['admin'] },
             { id: 'posts', icon: MessageSquare, roles: ['admin'] },
             { id: 'events', icon: Calendar, roles: ['admin'] },
@@ -229,6 +234,9 @@ export function AppShell({
         label: language === 'om' ? 'Maatiriyaalii & Beeksisa' : 'Materials & Notices',
         items: [
           { id: 'documents', icon: FileText, roles: ['teacher', 'student', 'parent'] },
+          { id: 'homework', icon: BookCheck, roles: ['teacher', 'student', 'parent'] },
+          { id: 'behavior', icon: Award, roles: ['teacher', 'student', 'parent'] },
+          { id: 'inventory', icon: Package, roles: ['teacher'] },
           { id: 'notify', icon: Bell, roles: ['teacher', 'finance', 'student', 'parent'] },
           { id: 'posts', icon: MessageSquare, roles: ['teacher', 'finance', 'student', 'parent'] },
           { id: 'events', icon: Calendar, roles: ['teacher', 'finance', 'student', 'parent'] },
@@ -298,7 +306,7 @@ export function AppShell({
     if (effectiveRole === 'finance') {
       return [
         { id: 'payments', label: language === 'om' ? 'Kaffaltii' : 'Collect Fee', icon: CreditCard, accent: true },
-        { id: 'finance_manager', label: language === 'om' ? 'GDP & Herrega' : 'Finance & GDP', icon: Landmark },
+        { id: 'finance_manager', label: language === 'om' ? 'Galii & Herrega' : 'Revenue & Accts', icon: Landmark },
         { id: 'school_forms', label: language === 'om' ? 'Unkaalee' : 'Forms', icon: ClipboardList },
         { id: 'students', label: language === 'om' ? 'Barattoota' : 'Students', icon: GraduationCap },
         { id: 'submit_report', label: language === 'om' ? 'Gabaasa' : 'Report', icon: Send },
@@ -358,19 +366,19 @@ export function AppShell({
     >
       {/* School Identity Header */}
       <div
-        className={`h-16 px-4 flex items-center justify-between border-b shrink-0 ${
+        className={`min-h-[72px] py-2.5 px-3.5 flex items-center justify-between gap-2 border-b shrink-0 ${
           isAdminPortal ? 'border-white/10 bg-[#082c29]/60' : 'border-[#d8e6df] bg-white'
         }`}
       >
         <button
           type="button"
           onClick={() => handleNavClick('dashboard')}
-          className="flex items-center gap-3 text-left min-w-0 cursor-pointer"
+          className="flex items-center gap-2.5 text-left min-w-0 cursor-pointer"
         >
-          <BrandLogo size="sm" />
+          <BrandLogo size="sm" className="!h-11 !w-[92px] !p-1" />
           <div className="min-w-0">
             <div
-              className={`text-sm font-bold font-heading truncate ${
+              className={`text-xs font-bold font-heading truncate ${
                 isAdminPortal ? 'text-white' : 'text-[#0b3936]'
               }`}
             >
@@ -693,7 +701,7 @@ export function AppShell({
               <span className="truncate">
                 {isAdminPortal
                   ? language === 'om'
-                    ? 'Kutaa Adimiinii (Gabaasaalee fi Bulchiinsa)'
+                    ? 'Kutaa Adimiinii (Gabaasaalee)'
                     : 'Active Workspace: Admin Portal (Reports & Governance)'
                   : language === 'om'
                     ? `Kutaa Fayyadamaa ilaalamaa jira: ${roleLabels[effectiveRole]}`

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
+  Banknote,
   BarChart3,
   Building2,
   Download,
@@ -33,6 +34,7 @@ import type {
   NavSection,
   SchoolBankAccount,
 } from '../../types/school';
+import { StaffPayrollModule } from './StaffPayrollModule';
 
 const INCOME_CATEGORIES = [
   'Tuition Fee Batch',
@@ -65,7 +67,7 @@ const BANK_CHANNELS: SchoolBankAccount['channelType'][] = [
   'Other',
 ];
 
-type FinanceTab = 'gdp' | 'ledger' | 'accounts' | 'templates';
+type FinanceTab = 'gdp' | 'ledger' | 'payroll' | 'accounts' | 'templates';
 
 export function FinanceManagerModule({
   onNavigate,
@@ -503,16 +505,16 @@ export function FinanceManagerModule({
 
   const exportLiveGdpExcel = () => {
     downloadExcelWorkbook({
-      filename: 'Gefersa_Live_Monthly_School_GDP.xls',
-      sheetName: 'Monthly GDP',
-      title: `${settings?.schoolName || 'Gefersa Academy'} — Monthly School Financial GDP Report`,
+      filename: 'Gefersa_Live_Monthly_Revenue_Report.xls',
+      sheetName: 'Monthly Revenue',
+      title: `${settings?.schoolName || 'Gefersa Academy'} — Monthly School Gross Revenue Report`,
       subtitle: `Generated ${formatEthiopianDate(new Date(), language, true)}`,
       headers: [
         'Ethiopian Month',
         'Ethiopian Year',
         'Verified Tuition Revenue (ETB)',
         'Other School Income (ETB)',
-        'Gross School GDP / Revenue (ETB)',
+        'Gross Revenue (ETB)',
         'Operating Expenses (ETB)',
         'Net Surplus / Deficit (ETB)',
         'Net Margin (%)',
@@ -555,14 +557,16 @@ export function FinanceManagerModule({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-[#0b3936] text-white rounded-xl p-4">
           <div className="flex items-center justify-between text-emerald-200 text-xs font-semibold uppercase tracking-wider">
-            <span>{language === 'om' ? 'GDP Mana Barumsaa (Galii)' : 'Gross School GDP'}</span>
+            <span>{language === 'om' ? 'Galii Waliigalaa' : 'Gross Revenue'}</span>
             <TrendingUp className="w-4 h-4 text-amber-300" />
           </div>
           <div className="text-2xl font-bold mt-1.5 tabular-nums">
             {totals.grossSchoolGdp.toLocaleString()} <span className="text-xs font-semibold">ETB</span>
           </div>
           <div className="text-[11px] text-emerald-100/80 mt-1 tabular-nums">
-            Tuition: {totals.tuitionCollected.toLocaleString()} · Other: {totals.ledgerIncome.toLocaleString()}
+            {language === 'om'
+              ? `Kaffaltii barumsaa: ${totals.tuitionCollected.toLocaleString()} · Kan biroo: ${totals.ledgerIncome.toLocaleString()}`
+              : `Tuition: ${totals.tuitionCollected.toLocaleString()} · Other: ${totals.ledgerIncome.toLocaleString()}`}
           </div>
         </div>
 
@@ -574,14 +578,15 @@ export function FinanceManagerModule({
           <div className="text-2xl font-bold text-rose-600 mt-1.5 tabular-nums">
             {totals.totalExpenses.toLocaleString()} <span className="text-xs font-semibold">ETB</span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
-            {financeTransactions.filter((t) => t.type === 'expense').length} expense vouchers
+          <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+            {financeTransactions.filter((t) => t.type === 'expense').length}{' '}
+            {language === 'om' ? 'nagahee baasii' : 'expense vouchers'}
           </div>
         </div>
 
         <div className="bg-white border border-[#dce4e0] rounded-xl p-4">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
-            <span>{language === 'om' ? 'Bu’aa Qulqulluu (Net)' : 'Net Surplus / Profit'}</span>
+            <span>{language === 'om' ? 'Bu’aa Qulqulluu' : 'Net Surplus / Profit'}</span>
             <ArrowUpRight className="w-4 h-4 text-[#0d7c66]" />
           </div>
           <div
@@ -592,7 +597,7 @@ export function FinanceManagerModule({
             {totals.netBalance.toLocaleString()} <span className="text-xs font-semibold">ETB</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
-            Margin: {totals.margin}%
+            {language === 'om' ? `Reeshoo bu’aa: ${totals.margin}%` : `Margin: ${totals.margin}%`}
           </div>
         </div>
 
@@ -606,17 +611,44 @@ export function FinanceManagerModule({
             <span className="text-xs font-medium text-slate-400">/ {bankAccounts.length}</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            {language === 'om' ? 'Baankii maatiin itti kaffalu' : 'Active for family payments'}
+            {language === 'om' ? 'Kan hojjetan / Walii gala' : 'Active / Total accounts'}
           </div>
         </div>
       </div>
 
-      {/* Sub-navigation & Quick Action Bar */}
-      <div className="bg-white border border-[#dce4e0] rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+      {/* Warning banner when no bank accounts are active */}
+      {bankAccounts.filter((b) => b.isActive).length === 0 && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-amber-950 leading-relaxed">
+            <strong className="font-semibold">
+              {language === 'om'
+                ? 'Herregni baankii hojjetu hin jiru (0 / ' + bankAccounts.length + ').'
+                : `No active bank accounts configured (0 / ${bankAccounts.length}).`}
+            </strong>{' '}
+            {language === 'om'
+              ? 'Maatiin lakkoofsa herrega baankii arguun kaffaluu akka danda’aniif CBE, Awash, Coop ykn Telebirr dabalaatii banaa.'
+              : 'Add and activate at least one CBE, Awash, Coop, or Telebirr account so families can pay fees from home.'}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('accounts');
+              openAddBank();
+            }}
+            className="px-3 py-1.5 bg-amber-600 text-white text-xs font-semibold rounded-lg hover:bg-amber-700 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {language === 'om' ? 'Baankii Dabali' : 'Add Bank Account'}
+          </button>
+        </div>
+      )}
+
+      {/* Sub-navigation & Separated Quick Action Bar */}
+      <div className="bg-white border border-[#dce4e0] rounded-xl p-3 space-y-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
-            { id: 'gdp' as FinanceTab, labelEn: 'Monthly School GDP', labelOm: 'GDP Ji’aa & Chaartii', icon: BarChart3 },
+            { id: 'gdp' as FinanceTab, labelEn: 'Monthly Revenue', labelOm: 'Galii Ji’aa & Chaartii', icon: BarChart3 },
             { id: 'ledger' as FinanceTab, labelEn: 'Income & Expense Ledger', labelOm: 'Galii fi Baasii', icon: Wallet },
+            { id: 'payroll' as FinanceTab, labelEn: 'Staff Payroll & Payslips', labelOm: 'Mindaa & Payslip', icon: Banknote },
             { id: 'accounts' as FinanceTab, labelEn: 'Bank Account Manager', labelOm: 'Bulchaa Baankii', icon: Landmark },
             { id: 'templates' as FinanceTab, labelEn: 'Excel Templates & Export', labelOm: 'Template Excel', icon: FileSpreadsheet },
           ].map((item) => {
@@ -627,7 +659,7 @@ export function FinanceManagerModule({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#0b3936] text-white'
                     : 'bg-[#f6f8f7] text-slate-700 hover:bg-[#e8f5f1] hover:text-[#0b5546]'
@@ -640,11 +672,14 @@ export function FinanceManagerModule({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 pt-2.5 border-t border-slate-100">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
+            {language === 'om' ? 'Gocha:' : 'Actions:'}
+          </span>
           <button
             type="button"
             onClick={() => openAddTx('income')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0d7c66] text-white text-xs font-semibold rounded-lg hover:bg-[#0a6351] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#0d7c66] text-white text-xs font-semibold rounded-lg hover:bg-[#0a6351] cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             {language === 'om' ? 'Galii Galmeessi' : 'Add Income'}
@@ -652,7 +687,7 @@ export function FinanceManagerModule({
           <button
             type="button"
             onClick={() => openAddTx('expense')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 text-white text-xs font-semibold rounded-lg hover:bg-rose-700 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-rose-600 text-white text-xs font-semibold rounded-lg hover:bg-rose-700 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             {language === 'om' ? 'Baasii Galmeessi' : 'Add Expense'}
@@ -661,7 +696,7 @@ export function FinanceManagerModule({
             <button
               type="button"
               onClick={() => onNavigate('payments')}
-              className="px-3 py-1.5 border border-[#dce4e0] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#f6f8f7] cursor-pointer"
+              className="px-3.5 py-1.5 border border-[#dce4e0] bg-[#f8fbf9] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#e8f5f1] cursor-pointer whitespace-nowrap shrink-0"
             >
               {language === 'om' ? 'Kaffaltii Mirkaneessi' : 'Verify Tuition Slips'}
             </button>
@@ -669,7 +704,7 @@ export function FinanceManagerModule({
         </div>
       </div>
 
-      {/* TAB 1: Monthly School GDP & Financial Performance */}
+      {/* TAB 1: Monthly School Revenue & Financial Performance */}
       {tab === 'gdp' && (
         <div className="space-y-5">
           <div className="bg-white border border-[#dce4e0] rounded-xl p-5">
@@ -677,35 +712,41 @@ export function FinanceManagerModule({
               <div>
                 <h3 className="text-base font-bold text-[#0b3936] font-heading">
                   {language === 'om'
-                    ? 'Guddina GDP Mana Barumsaa Ji’a Ji’aan (Kaaleendarii Itoophiyaa)'
-                    : 'Monthly School GDP & Expense Performance (Ethiopian Calendar)'}
+                    ? 'Guddina Galii Mana Barumsaa Ji’a Ji’aan (Kaaleendarii Itoophiyaa)'
+                    : 'Monthly School Revenue & Expense Performance (Ethiopian Calendar)'}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Combines verified Tuition Payments + Recorded Other Income against Operating Expenses each Ethiopian month.
+                  {language === 'om'
+                    ? 'Kaffaltii barumsaa mirkanaa’e fi galii biroo baasii hojii ji’a Itoophiyaa waliin wal bira qaba.'
+                    : 'Combines verified Tuition Payments + Recorded Other Income against Operating Expenses each Ethiopian month.'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={exportLiveGdpExcel}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#dce4e0] text-[#0b5546] text-xs font-semibold rounded-lg hover:bg-[#e8f5f1] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#dce4e0] text-[#0b5546] text-xs font-semibold rounded-lg hover:bg-[#e8f5f1] cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
-                Download GDP Excel
+                {language === 'om' ? 'Excel Buufadhu' : 'Export Revenue Excel'}
               </button>
             </div>
 
             {monthlyGdpRows.length === 0 ? (
               <div className="p-10 text-center border border-dashed border-[#dce4e0] rounded-lg bg-[#f8fbf9] text-sm text-slate-500">
-                Record your first income, expense, or verified tuition payment to see Monthly School GDP growth.
+                {language === 'om'
+                  ? 'Guddina galii ji’aa ilaaluuf galii, baasii ykn kaffaltii barumsaa mirkanaa’e jalqabaa galmeessaa.'
+                  : 'Record your first income, expense, or verified tuition payment to see monthly school revenue growth.'}
               </div>
             ) : (
               <>
                 <div className="flex items-center gap-5 text-xs text-slate-600 mb-3">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-xs bg-[#0d7c66]" /> Gross School GDP (Income)
+                    <span className="w-3 h-3 rounded-xs bg-[#0d7c66]" />{' '}
+                    {language === 'om' ? 'Galii Waliigalaa' : 'Gross Revenue (Income)'}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-xs bg-rose-500" /> Operating Expenses
+                    <span className="w-3 h-3 rounded-xs bg-rose-500" />{' '}
+                    {language === 'om' ? 'Baasii Hojii' : 'Operating Expenses'}
                   </span>
                 </div>
                 <div className="h-52 flex items-end justify-around gap-3 pt-6 pb-2 border-b border-slate-100 overflow-x-auto">
@@ -752,20 +793,36 @@ export function FinanceManagerModule({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#e2e8e5] bg-[#f6f8f7] text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    <th className="py-3 px-4">Ethiopian Month</th>
-                    <th className="py-3 px-4 text-right">Tuition Revenue</th>
-                    <th className="py-3 px-4 text-right">Other Income</th>
-                    <th className="py-3 px-4 text-right">School GDP (Gross)</th>
-                    <th className="py-3 px-4 text-right">Expenses</th>
-                    <th className="py-3 px-4 text-right">Net Surplus</th>
-                    <th className="py-3 px-4 text-right">Margin / Growth</th>
+                    <th className="py-3 px-4">
+                      {language === 'om' ? 'Ji’a Itoophiyaa' : 'Ethiopian Month'}
+                    </th>
+                    <th className="py-3 px-4 text-right">
+                      {language === 'om' ? 'Galii Barumsaa' : 'Tuition Revenue'}
+                    </th>
+                    <th className="py-3 px-4 text-right">
+                      {language === 'om' ? 'Galii Biroo' : 'Other Income'}
+                    </th>
+                    <th className="py-3 px-4 text-right">
+                      {language === 'om' ? 'Galii Waliigalaa' : 'Gross Revenue'}
+                    </th>
+                    <th className="py-3 px-4 text-right">
+                      {language === 'om' ? 'Baasii' : 'Expenses'}
+                    </th>
+                    <th className="py-3 px-4 text-right">
+                      {language === 'om' ? 'Bu’aa Hafe' : 'Net Surplus'}
+                    </th>
+                    <th className="py-3 px-4 text-right">
+                      {language === 'om' ? 'Reeshoo / Guddina' : 'Margin / Growth'}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {monthlyGdpRows.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-8 text-center text-slate-500">
-                        No monthly financial activity yet.
+                        {language === 'om'
+                          ? 'Sochiin faayinaansii ji’aa ammaaf hin jiru.'
+                          : 'No monthly financial activity yet.'}
                       </td>
                     </tr>
                   ) : (
@@ -826,16 +883,24 @@ export function FinanceManagerModule({
                 onChange={(e) => setTxFilter(e.target.value as 'all' | FinanceTxType)}
                 className="px-3 py-2 text-xs font-medium border border-[#dce4e0] rounded-lg bg-white"
               >
-                <option value="all">All Entries (Income &amp; Expenses)</option>
-                <option value="income">Income Only (Galii)</option>
-                <option value="expense">Expenses Only (Baasii)</option>
+                <option value="all">
+                  {language === 'om' ? 'Hunda (Galii fi Baasii)' : 'All Entries (Income & Expenses)'}
+                </option>
+                <option value="income">
+                  {language === 'om' ? 'Galii Qofa' : 'Income Only'}
+                </option>
+                <option value="expense">
+                  {language === 'om' ? 'Baasii Qofa' : 'Expenses Only'}
+                </option>
               </select>
               <select
                 value={monthFilter}
                 onChange={(e) => setMonthFilter(e.target.value)}
                 className="px-3 py-2 text-xs font-medium border border-[#dce4e0] rounded-lg bg-white"
               >
-                <option value="all">All Ethiopian Months</option>
+                <option value="all">
+                  {language === 'om' ? 'Ji’oota Itoophiyaa Hunda' : 'All Ethiopian Months'}
+                </option>
                 {ETHIOPIAN_MONTHS.map((m) => (
                   <option key={m.month} value={m.om}>
                     {m.om} ({m.am})
@@ -849,7 +914,7 @@ export function FinanceManagerModule({
               className="inline-flex items-center gap-1.5 px-3 py-2 border border-[#dce4e0] text-[#0b5546] text-xs font-semibold rounded-lg hover:bg-[#e8f5f1] cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              Export Ledger Excel
+              {language === 'om' ? 'Galmee Excel Buufadhu' : 'Export Ledger Excel'}
             </button>
           </div>
 
@@ -858,19 +923,27 @@ export function FinanceManagerModule({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#e2e8e5] bg-[#f6f8f7] text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    <th className="py-3 px-4">Date (Eth / G.C.)</th>
-                    <th className="py-3 px-4">Type &amp; Category</th>
-                    <th className="py-3 px-4">Description</th>
-                    <th className="py-3 px-4">Account / Party</th>
-                    <th className="py-3 px-4 text-right">Amount</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
+                    <th className="py-3 px-4">
+                      {language === 'om' ? 'Guyyaa (ALH / G.C.)' : 'Date (Eth / G.C.)'}
+                    </th>
+                    <th className="py-3 px-4">
+                      {language === 'om' ? 'Gosa fi Ramaddii' : 'Type & Category'}
+                    </th>
+                    <th className="py-3 px-4">{language === 'om' ? 'Ibsa' : 'Description'}</th>
+                    <th className="py-3 px-4">
+                      {language === 'om' ? 'Herrega / Qaama' : 'Account / Party'}
+                    </th>
+                    <th className="py-3 px-4 text-right">{language === 'om' ? 'Hanga' : 'Amount'}</th>
+                    <th className="py-3 px-4 text-right">{language === 'om' ? 'Gocha' : 'Actions'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {filteredTransactions.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-10 text-center text-slate-500">
-                        No income or expense entries recorded yet.
+                        {language === 'om'
+                          ? 'Galmeen galii ykn baasii ammaaf hin jiru.'
+                          : 'No income or expense entries recorded yet.'}
                       </td>
                     </tr>
                   ) : (
@@ -951,11 +1024,13 @@ export function FinanceManagerModule({
             <div>
               <h3 className="text-sm font-bold text-[#0b3936] font-heading">
                 {language === 'om'
-                  ? 'Baankiiwwan Kaffaltii Mana Barumsaa (Admin & Finance Kaa’an)'
+                  ? 'Baankiiwwan Kaffaltii Mana Barumsaa (Bulchiinsa & Faayinaansii)'
                   : 'Official School Bank & Mobile Accounts'}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Active accounts appear directly on the Parent &amp; Student "Pay School Fees from Home" screen.
+                {language === 'om'
+                  ? 'Herregoonni hojjetan kallattiin fuula "Kaffaltii Manaa & Nagahee" maatii irratti mul’atu.'
+                  : 'Active accounts appear directly on the Parent & Student "Pay School Fees from Home" screen.'}
               </p>
             </div>
             <button
@@ -972,17 +1047,22 @@ export function FinanceManagerModule({
             <div className="bg-white border border-dashed border-[#dce4e0] rounded-xl p-10 text-center space-y-3">
               <Building2 className="w-8 h-8 text-slate-400 mx-auto" />
               <div className="text-sm font-semibold text-slate-700">
-                No school bank accounts configured yet.
+                {language === 'om'
+                  ? 'Herregni baankii mana barumsaa ammaaf hin qophoofne.'
+                  : 'No school bank accounts configured yet.'}
               </div>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Add your CBE, Telebirr Merchant, Awash, or Coop Bank accounts here so families pay into verified school accounts.
+                {language === 'om'
+                  ? 'Maatiin herrega mana barumsaa mirkanaa’etti akka kaffalaniif CBE, Telebirr Merchant, Awash, ykn Coop Bank asitti dabalaa.'
+                  : 'Add your CBE, Telebirr Merchant, Awash, or Coop Bank accounts here so families pay into verified school accounts.'}
               </p>
               <button
                 type="button"
                 onClick={openAddBank}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0d7c66] text-white text-xs font-semibold rounded-lg hover:bg-[#0a6351]"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0d7c66] text-white text-xs font-semibold rounded-lg hover:bg-[#0a6351] cursor-pointer"
               >
-                <Plus className="w-4 h-4" /> Add First Bank Account
+                <Plus className="w-4 h-4" />{' '}
+                {language === 'om' ? 'Baankii Jalqabaa Dabali' : 'Add First Bank Account'}
               </button>
             </div>
           ) : (
@@ -1083,6 +1163,8 @@ export function FinanceManagerModule({
         </div>
       )}
 
+      {tab === 'payroll' && <StaffPayrollModule />}
+
       {/* TAB 4: Excel Sheet Templates & Live Workbooks */}
       {tab === 'templates' && (
         <div className="space-y-5">
@@ -1104,7 +1186,7 @@ export function FinanceManagerModule({
                 className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0d7c66] text-white text-xs font-semibold rounded-lg hover:bg-[#10947a] cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                Live Tuition Sheet
+                {language === 'om' ? 'Excel Kaffaltii Barumsaa' : 'Live Tuition Sheet'}
               </button>
               <button
                 type="button"
@@ -1112,7 +1194,7 @@ export function FinanceManagerModule({
                 className="inline-flex items-center gap-1.5 px-3 py-2 bg-white/10 border border-white/25 text-white text-xs font-semibold rounded-lg hover:bg-white/20 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                Live Income &amp; Expense
+                {language === 'om' ? 'Excel Galii fi Baasii' : 'Live Income & Expense'}
               </button>
               <button
                 type="button"
@@ -1120,7 +1202,7 @@ export function FinanceManagerModule({
                 className="inline-flex items-center gap-1.5 px-3 py-2 bg-white/10 border border-white/25 text-white text-xs font-semibold rounded-lg hover:bg-white/20 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                Live Monthly GDP
+                {language === 'om' ? 'Excel Galii Ji’aa' : 'Live Monthly Revenue'}
               </button>
             </div>
           </div>

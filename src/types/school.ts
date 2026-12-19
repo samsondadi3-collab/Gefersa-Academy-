@@ -29,6 +29,9 @@ export type NavSection =
   | 'finance_manager'
   | 'id_cards'
   | 'documents'
+  | 'inventory'
+  | 'behavior'
+  | 'homework'
   | 'posts'
   | 'import_history'
   | 'modules_support'
@@ -90,7 +93,7 @@ export const VALIDATION_LIMITS = {
   supportDescMax: 1500,
 } as const;
 
-export const LOGO_ASSET_PATH = '/assets/aistudio/Screenshot_20261215-210409.Telegram_d5540c77.png';
+export const LOGO_ASSET_PATH = '/assets/gefersa-logo.png';
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'samsondadi3@gmail.com';
 
 export interface AdminMarker {

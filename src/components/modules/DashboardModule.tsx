@@ -84,6 +84,7 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
   });
   const [selectedItem, setSelectedItem] = useState<CalendarItem | null>(null);
   const [lightboxPhoto, setLightboxPhoto] = useState<CommunityPost | null>(null);
+  const [calendarFilter, setCalendarFilter] = useState<'all' | 'event' | 'exam' | 'leave'>('all');
 
   const handleLoadStarter = async () => {
     if (!user || seeding) return;
@@ -248,23 +249,44 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
       counts.set(s.classId, (counts.get(s.classId) || 0) + 1);
     }
     const sorted = sortClassesByGrade(classes);
-    return sorted.map((c) => ({
-      id: c.id,
-      name: c.name.split('—')[0].trim(),
-      fullName: c.name,
-      count: counts.get(c.id) || 0,
-    }));
-  }, [classes, students]);
-
-  const maxClassCount = useMemo(
-    () => Math.max(1, ...studentsByClassData.map((row) => row.count)),
-    [studentsByClassData]
-  );
+    return sorted.map((c) => {
+      const base = c.name.split('—')[0].trim();
+      const label =
+        language === 'om' ? base.replace(/^Grade\s+/i, 'Kutaa ') : base;
+      return {
+        id: c.id,
+        name: label,
+        fullName: c.name,
+        count: counts.get(c.id) || 0,
+      };
+    });
+  }, [classes, students, language]);
 
   const maxMonthFee = useMemo(
     () => Math.max(1, ...feeByMonthData.map((row) => Math.max(row.collected, row.pending))),
     [feeByMonthData]
   );
+
+  const todayAttendanceSummary = useMemo(() => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const todaySheets = attendance.filter((a) => a.type === 'student' && a.date === todayKey);
+    const totalStudentsCount = students.length;
+    if (todaySheets.length === 0 || totalStudentsCount === 0) {
+      return {
+        sheetCount: attendance.filter((a) => a.type === 'student').length,
+        rate: null as number | null,
+      };
+    }
+    const absentSet = new Set<string>();
+    for (const sheet of todaySheets) {
+      for (const id of sheet.absentIds || []) absentSet.add(id);
+    }
+    const present = Math.max(0, totalStudentsCount - absentSet.size);
+    return {
+      sheetCount: todaySheets.length,
+      rate: Math.round((present / totalStudentsCount) * 100),
+    };
+  }, [attendance, students]);
 
   const unpaidPayments = useMemo(
     () => payments.filter((p) => p.status === 'unpaid' || p.status === 'partial' || p.status === 'rejected'),
@@ -352,8 +374,12 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
             : 'bg-white border border-[#dce4e0] text-[#0f2422]'
         }`}
       >
-        <div className="flex items-center gap-4">
-          <BrandLogo size="md" />
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-4">
+          <BrandLogo
+            size="md"
+            fit="contain"
+            className="!h-20 !w-[168px] sm:!h-[92px] sm:!w-[192px] bg-white !p-2 border-white shadow-lg ring-2 ring-white/30"
+          />
           <div>
             <div
               className={`inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider mb-0.5 ${
@@ -484,7 +510,7 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0d7c66] text-white text-xs font-semibold rounded-lg hover:bg-[#0a6351] transition-colors whitespace-nowrap cursor-pointer"
           >
             <UserPlus className="w-3.5 h-3.5" />
-            {language === 'om' ? '+ Galmee Haaraa' : '+ New Admission'}
+            {language === 'om' ? 'Galmee Haaraa' : 'New Admission'}
           </button>
         )}
 
@@ -512,7 +538,7 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#dce4e0] text-[#0b3936] text-xs font-semibold rounded-lg hover:bg-[#f4f9f6] transition-colors whitespace-nowrap cursor-pointer"
           >
             <Landmark className="w-3.5 h-3.5 text-[#0d7c66]" />
-            {language === 'om' ? 'Faayinaansii, GDP & Excel' : 'Finance, Accounts & GDP'}
+            {language === 'om' ? 'Faayinaansii, Galii & Excel' : 'Finance, Revenue & Excel'}
           </button>
         )}
 
@@ -755,8 +781,8 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
         </div>
       )}
 
-      {/* 5-Column ERP KPI Strip matching screenshot */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
+      {/* Balanced 3x2 ERP KPI Grid */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
         <button
           type="button"
           onClick={() =>
@@ -784,7 +810,9 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
           </div>
           <div className="text-2xl font-bold text-[#0f2422] tabular-nums">{students.length}</div>
           <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-            {classes.length} KG-1 – Grade 8
+            {language === 'om'
+              ? `Kutaawwan ${classes.length} (KG-1 – 8)`
+              : `${classes.length} Classes (KG-1 – 8)`}
           </div>
         </button>
 
@@ -941,14 +969,14 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
                   : 'classes'
             )
           }
-          className="col-span-2 sm:col-span-1 bg-white border border-[#dce4e0] rounded-xl p-4 text-left hover:border-[#0d7c66]/60 transition-colors cursor-pointer"
+          className="bg-white border border-[#dce4e0] rounded-xl p-4 text-left hover:border-[#0d7c66]/60 transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider">
               {isAdminView || effectiveRole === 'teacher'
                 ? language === 'om'
-                  ? 'Barsiisota & Dubbisa'
-                  : 'Faculty & Guides'
+                  ? 'Barsiisota'
+                  : 'Teachers'
                 : effectiveRole === 'finance'
                   ? language === 'om'
                     ? 'Kan Mirkanaa’u'
@@ -969,7 +997,69 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
               ? language === 'om'
                 ? 'kaffaltii eeggataa'
                 : 'awaiting approval'
-              : `${documents.length} ${language === 'om' ? 'maatiriyaalii' : 'materials'}`}
+              : isAdminView || effectiveRole === 'teacher'
+                ? language === 'om'
+                  ? 'barsiisota hojii irra'
+                  : 'active faculty'
+                : language === 'om'
+                  ? `Kutaawwan ${classes.length}`
+                  : `${classes.length} classes`}
+          </div>
+        </button>
+
+        {/* 6th KPI Card for a balanced 3x2 grid */}
+        <button
+          type="button"
+          onClick={() =>
+            onNavigate(
+              effectiveRole === 'finance' ? 'finance_manager' : 'student_attendance'
+            )
+          }
+          className="bg-white border border-[#dce4e0] rounded-xl p-4 text-left hover:border-[#0d7c66]/60 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center justify-between text-slate-500 mb-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider">
+              {effectiveRole === 'finance'
+                ? language === 'om'
+                  ? 'Galmee Kaffaltii'
+                  : 'Fee Invoices'
+                : language === 'om'
+                  ? 'Hordoffii Har’aa'
+                  : 'Attendance Today'}
+            </span>
+            <ClipboardCheck className="w-4 h-4 text-[#0d7c66]" />
+          </div>
+          <div className="text-2xl font-bold text-[#0d7c66] tabular-nums">
+            {effectiveRole === 'finance'
+              ? payments.length
+              : isAdminView || effectiveRole === 'teacher'
+                ? todayAttendanceSummary.rate !== null
+                  ? `${todayAttendanceSummary.rate}%`
+                  : `${todayAttendanceSummary.sheetCount}`
+                : personalAttendanceSummary.totalDays > 0
+                  ? `${personalAttendanceSummary.rate}%`
+                  : '—'}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+            {effectiveRole === 'finance'
+              ? language === 'om'
+                ? 'galmeewwan waliigalaa'
+                : 'total fee records'
+              : isAdminView || effectiveRole === 'teacher'
+                ? todayAttendanceSummary.rate !== null
+                  ? language === 'om'
+                    ? 'argamuu barattootaa har’aa'
+                    : 'student attendance today'
+                  : language === 'om'
+                    ? 'galmee hordoffii waliigalaa'
+                    : 'attendance sheets recorded'
+                : personalAttendanceSummary.totalDays > 0
+                  ? language === 'om'
+                    ? `Guyyaa ${personalAttendanceSummary.presentDays} argame`
+                    : `${personalAttendanceSummary.presentDays} present days`
+                  : language === 'om'
+                    ? 'ragaan hin jiru'
+                    : 'no records yet'}
           </div>
         </button>
       </section>
@@ -1122,35 +1212,27 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
                 <p className="text-xs text-slate-500">
                   {language === 'om'
                     ? 'Kutaawwan KG-1 hanga Kutaa 8 yommuu dabalaman baay’inni barattootaa asitti mul’ata.'
-                    : 'KG-1 through Grade 8 student distribution bars appear once classes and students are loaded.'}
+                    : 'KG-1 through Grade 8 student counts appear once classes and students are loaded.'}
                 </p>
               </div>
             ) : (
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                {studentsByClassData.map((row) => {
-                  const widthPct = row.count === 0 ? 0 : Math.max(8, Math.round((row.count / maxClassCount) * 100));
-                  return (
-                    <button
-                      key={row.id}
-                      type="button"
-                      onClick={() => onNavigate('students')}
-                      className="w-full flex items-center gap-3 text-left group cursor-pointer"
-                    >
-                      <span className="w-20 text-xs font-medium text-slate-700 truncate shrink-0 group-hover:text-[#0d7c66]">
-                        {row.name}
-                      </span>
-                      <div className="flex-1 h-2.5 bg-[#edf5f1] rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-[#0d7c66] rounded-full transition-all group-hover:bg-[#0a6351]"
-                          style={{ width: `${widthPct}%` }}
-                        />
-                      </div>
-                      <span className="w-7 text-right text-xs font-bold text-[#0b3936] tabular-nums shrink-0">
-                        {row.count}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                {studentsByClassData.map((row) => (
+                  <button
+                    key={row.id}
+                    type="button"
+                    onClick={() => onNavigate('students')}
+                    className="flex items-center justify-between rounded-lg border border-[#e2e8e5] bg-[#f8fbf9] px-3 py-2 text-left hover:border-[#0d7c66]/60 hover:bg-[#e8f5f1]/60 transition-colors cursor-pointer"
+                    title={row.fullName}
+                  >
+                    <span className="text-xs font-medium text-slate-800 truncate">
+                      {row.name}
+                    </span>
+                    <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#0b3936] ring-1 ring-slate-200 tabular-nums shrink-0">
+                      {row.count}
+                    </span>
+                  </button>
+                ))}
               </div>
             )}
           </div>
@@ -1314,19 +1396,38 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-3 text-[11px] text-slate-600">
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#0d7c66] inline-block" />
-                  Events
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-rose-600 inline-block" />
-                  Exams
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-amber-600 inline-block" />
-                  Holidays
-                </span>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {(
+                  [
+                    { id: 'all', dot: 'bg-slate-400', en: 'All', om: 'Hunda' },
+                    { id: 'event', dot: 'bg-[#0d7c66]', en: 'Events', om: 'Qophiiwwan' },
+                    { id: 'exam', dot: 'bg-rose-600', en: 'Exams', om: 'Qormaatawwan' },
+                    { id: 'leave', dot: 'bg-amber-600', en: 'Holidays', om: 'Ayyaanota' },
+                  ] as const
+                ).map((item) => {
+                  const active = calendarFilter === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setCalendarFilter(item.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'bg-[#0d7c66] text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {item.id !== 'all' && (
+                        <span
+                          className={`w-2 h-2 rounded-xs inline-block ${
+                            active ? 'bg-white' : item.dot
+                          }`}
+                        />
+                      )}
+                      {language === 'om' ? item.om : item.en}
+                    </button>
+                  );
+                })}
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -1362,14 +1463,13 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-400 uppercase pb-2 border-b border-slate-100">
-            <div>Sun</div>
-            <div>Mon</div>
-            <div>Tue</div>
-            <div>Wed</div>
-            <div>Thu</div>
-            <div>Fri</div>
-            <div>Sat</div>
+          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-500 pb-2 border-b border-slate-100">
+            {(language === 'om'
+              ? ['Dil', 'Wix', 'Kib', 'Rob', 'Kam', 'Jim', 'San']
+              : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+            ).map((d) => (
+              <div key={d}>{d}</div>
+            ))}
           </div>
 
           <div className="grid grid-cols-7 gap-1 pt-2">
@@ -1381,7 +1481,9 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
               const dd = String(day).padStart(2, '0');
               const dateKey = `${monthMeta.year}-${mm}-${dd}`;
               const ethCell = toEthiopianDate(dateKey);
-              const dayItems = calendarItemsByDate.get(dateKey) || [];
+              const dayItems = (calendarItemsByDate.get(dateKey) || []).filter((item) =>
+                calendarFilter === 'all' ? true : item.kind === calendarFilter
+              );
               const todayKey = new Date().toISOString().slice(0, 10);
               const isToday = dateKey === todayKey;
 
@@ -1401,7 +1503,11 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
                       {day}
                     </span>
                     <span className="text-[9px] text-[#0d7c66]/80 tabular-nums truncate">
-                      {ethCell.monthNameOm.slice(0, 3)} {ethCell.day}
+                      {isToday
+                        ? language === 'om'
+                          ? 'Har’a'
+                          : 'Today'
+                        : `${ethCell.monthNameOm.slice(0, 3)} ${ethCell.day}`}
                     </span>
                   </div>
                   <div className="mt-1 space-y-0.5 overflow-y-auto">
@@ -1441,9 +1547,9 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
               <button
                 type="button"
                 onClick={() => onNavigate('notify')}
-                className="text-xs font-medium text-[#0d7c66] hover:underline"
+                className="text-xs font-medium text-[#0d7c66] hover:underline cursor-pointer"
               >
-                View all
+                {language === 'om' ? 'Hunda Ilaali' : 'View all'}
               </button>
             </div>
 
@@ -1458,7 +1564,8 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
                       {n.message}
                     </p>
                     <div className="text-[11px] text-slate-400 mt-1.5">
-                      {n.senderName || 'Administration'} · Audience: {n.receiverType}
+                      {n.senderName || (language === 'om' ? 'Bulchiinsa' : 'Administration')} ·{' '}
+                      {language === 'om' ? 'Kan ilaalu' : 'Audience'}: {n.receiverType}
                     </div>
                   </div>
                 ))}
@@ -1474,9 +1581,9 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
               <button
                 type="button"
                 onClick={() => onNavigate('exams')}
-                className="text-xs font-medium text-[#0d7c66] hover:underline"
+                className="text-xs font-medium text-[#0d7c66] hover:underline cursor-pointer"
               >
-                Schedule
+                {language === 'om' ? 'Sagantaa' : 'Schedule'}
               </button>
             </div>
 
@@ -1505,7 +1612,7 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
             <div className="flex items-center gap-2">
               <Camera className="w-4 h-4 text-[#0d7c66]" />
               <h3 className="text-base font-semibold text-[#0f2422] font-heading">
-                Campus Photos &amp; Highlights
+                {language === 'om' ? 'Suuraawwan Mana Barumsaa' : 'Campus Photos & Highlights'}
               </h3>
             </div>
             <div className="flex items-center gap-2">
@@ -1513,25 +1620,33 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('posts')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0b3936] text-white text-xs font-semibold rounded-lg hover:bg-[#0d7c66] whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0b3936] text-white text-xs font-semibold rounded-lg hover:bg-[#0d7c66] whitespace-nowrap cursor-pointer"
                 >
                   <Camera className="w-3.5 h-3.5" />
-                  Post Photo
+                  {language === 'om' ? 'Suuraa Maxxansi' : 'Post Photo'}
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => onNavigate('posts')}
-                className="text-xs font-medium text-[#0d7c66] hover:underline whitespace-nowrap"
+                className="text-xs font-medium text-[#0d7c66] hover:underline whitespace-nowrap cursor-pointer"
               >
-                Open Gallery
+                {language === 'om' ? 'Gaalerii Bani' : 'Open Gallery'}
               </button>
             </div>
           </div>
 
           {recentPhotos.length === 0 ? (
             <p className="text-sm text-slate-500">
-              No campus photos posted yet. Use Post Photo in Community Posts to share school highlights.
+              {language === 'om' ? (
+                <>
+                  Suuraawwan mana barumsaa ammaaf hin maxxanfamne. Suuraa jalqabaa maxxansuuf{' '}
+                  <strong className="font-semibold text-slate-700">Suuraa Maxxansi</strong>{' '}
+                  fayyadamaa.
+                </>
+              ) : (
+                'No campus photos posted yet. Use Post Photo in Community Posts to share school highlights.'
+              )}
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1621,16 +1736,16 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
                   setSelectedItem(null);
                   onNavigate(target);
                 }}
-                className="px-4 py-2 text-sm font-medium text-[#0b5546] bg-[#e8f5f1] rounded-lg hover:bg-[#d5ece5]"
+                className="px-4 py-2 text-sm font-medium text-[#0b5546] bg-[#e8f5f1] rounded-lg hover:bg-[#d5ece5] cursor-pointer"
               >
-                Open Module
+                {language === 'om' ? 'Kutaa Bani' : 'Open Module'}
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedItem(null)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 border border-[#dce4e0] rounded-lg hover:bg-slate-50"
+                className="px-4 py-2 text-sm font-medium text-slate-700 border border-[#dce4e0] rounded-lg hover:bg-slate-50 cursor-pointer"
               >
-                Close
+                {language === 'om' ? 'Cufi' : 'Close'}
               </button>
             </div>
           </div>

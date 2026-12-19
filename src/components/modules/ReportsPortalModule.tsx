@@ -13,6 +13,7 @@ import {
   Send,
   ShieldCheck,
   Trash2,
+  Trophy,
   Upload,
   UserCheck,
   X,
@@ -21,6 +22,8 @@ import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/fir
 import { db, generateDocId, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { useSchoolData } from '../../context/SchoolDataContext';
+import { CertificatesRankingPanel } from './CertificatesRankingPanel';
+import { PromotionPanel } from './PromotionPanel';
 import {
   VALIDATION_LIMITS,
   type AssessmentKind,
@@ -47,7 +50,7 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
     posts,
   } = useSchoolData();
 
-  const [activeTab, setActiveTab] = useState<'academic' | 'roster' | 'finance' | 'staff'>('academic');
+  const [activeTab, setActiveTab] = useState<'academic' | 'ranking' | 'promotion' | 'roster' | 'finance' | 'staff'>('academic');
   const [statusFilter, setStatusFilter] = useState<'all' | 'submitted' | 'approved' | 'revision_requested'>('all');
   const [classFilter, setClassFilter] = useState('all');
   const [submissionKindFilter, setSubmissionKindFilter] = useState<'all' | 'exam_paper' | 'assessments'>('all');
@@ -331,9 +334,41 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
       <div className="bg-white border border-[#e2e8e5] rounded-xl p-2 flex flex-wrap items-center gap-1.5 no-print">
         {(
           [
-            { id: 'academic', label: `Teacher Marks & Counts (${academicSubmissions.length})` },
-            { id: 'roster', label: `Grade Roster & Attendance (${classes.length})` },
-            { id: 'finance', label: `Finance & Tuition Audit (${payments.length})` },
+            {
+              id: 'academic',
+              label:
+                language === 'om'
+                  ? `Qabxii & Gabaasa Barsiisotaa (${academicSubmissions.length})`
+                  : `Teacher Marks & Counts (${academicSubmissions.length})`,
+            },
+            {
+              id: 'ranking',
+              label:
+                language === 'om'
+                  ? 'Sadarkaa, Ida’ama & Sertifikettii'
+                  : 'Ranking & Certificates',
+            },
+            {
+              id: 'promotion',
+              label:
+                language === 'om'
+                  ? 'Darbiinsa Kutaa'
+                  : 'Student Promotion',
+            },
+            {
+              id: 'roster',
+              label:
+                language === 'om'
+                  ? `Baay’ina Kutaa & Hordoffii (${classes.length})`
+                  : `Grade Roster & Attendance (${classes.length})`,
+            },
+            {
+              id: 'finance',
+              label:
+                language === 'om'
+                  ? `Faayinaansii & Kaffaltii (${payments.length})`
+                  : `Finance & Tuition Audit (${payments.length})`,
+            },
             {
               id: 'staff',
               label:
@@ -407,11 +442,19 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
                 }
                 className="px-3 py-1.5 text-xs border border-[#dce4e0] rounded-lg bg-white"
               >
-                <option value="all">All Statuses</option>
-                <option value="submitted">Submitted (Pending)</option>
-                <option value="approved">Approved</option>
-                <option value="revision_requested">Revision Requested</option>
+                <option value="all">{language === 'om' ? 'Haala Hunda' : 'All Statuses'}</option>
+                <option value="submitted">{language === 'om' ? 'Eegamaa Jira' : 'Submitted (Pending)'}</option>
+                <option value="approved">{language === 'om' ? 'Mirkaneeffame' : 'Approved'}</option>
+                <option value="revision_requested">{language === 'om' ? 'Sirreeffama Gaafatame' : 'Revision Requested'}</option>
               </select>
+              <button
+                type="button"
+                onClick={() => setActiveTab('ranking')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0b3936] text-white text-xs font-semibold rounded-lg hover:bg-[#0d7c66] whitespace-nowrap shrink-0"
+              >
+                <Trophy className="w-3.5 h-3.5 text-[#6ee7b7]" />
+                {language === 'om' ? 'Sadarkaa & Sertifikettii' : 'Ranking & Certificates'}
+              </button>
             </div>
           </div>
 
@@ -556,6 +599,12 @@ export function AdminReportsHubModule({ onNavigate }: AdminReportsHubProps) {
           </div>
         </section>
       )}
+
+      {/* TAB 1B: Student Ranking, Total, Average & Printable A4 Certificates */}
+      {activeTab === 'ranking' && <CertificatesRankingPanel />}
+
+      {/* TAB 1C: End-of-Year Student Promotion Tool */}
+      {activeTab === 'promotion' && <PromotionPanel />}
 
       {/* TAB 2: Grade Roster & Attendance Report */}
       {activeTab === 'roster' && (
