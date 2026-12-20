@@ -9,10 +9,10 @@ interface BrandLogoProps {
 export function BrandLogo({ size = 'md', fit = 'contain', className = '' }: BrandLogoProps) {
   const dimensions =
     size === 'lg'
-      ? 'h-24 w-[200px] rounded-2xl px-2.5 py-1.5'
+      ? 'h-28 w-[228px] rounded-2xl px-2.5 py-1.5'
       : size === 'sm'
-      ? 'h-11 w-[92px] rounded-lg px-1.5 py-1'
-      : 'h-16 w-[134px] rounded-xl px-2 py-1';
+      ? 'h-14 w-[118px] rounded-xl px-1.5 py-1'
+      : 'h-20 w-[168px] rounded-xl px-2 py-1.5';
 
   return (
     <div

@@ -128,8 +128,8 @@ function GefersaWorkspace() {
         <TwilightBackdrop />
 
         <div className="relative z-10 backdrop-blur-xl bg-[#1e314e]/35 border border-white/30 rounded-2xl shadow-[0_24px_64px_rgba(10,20,40,0.48)] px-8 py-9 flex flex-col items-center max-w-sm w-full">
-          <div className="w-16 h-16 rounded-full border-2 border-white/90 bg-white/12 flex items-center justify-center mb-5 shadow-md overflow-hidden">
-            <BrandLogo size="lg" className="!h-12 !w-12 !p-0.5 !bg-transparent !border-0 !shadow-none" />
+          <div className="rounded-2xl border border-white/80 bg-white/95 px-3 py-2 flex items-center justify-center mb-5 shadow-lg overflow-hidden">
+            <BrandLogo size="lg" className="!h-20 !w-[172px] !p-1 !bg-transparent !border-0 !shadow-none" />
           </div>
           <div className="text-[11px] font-semibold uppercase tracking-widest text-[#f7c49a] mb-1">
             Gefersa Academy · KG-1 – Grade 8

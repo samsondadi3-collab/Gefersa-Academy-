@@ -736,16 +736,16 @@ export function LoginScreen() {
         <button
           type="button"
           onClick={() => setActiveNav('home')}
-          className="flex items-center gap-3 text-left shrink-0 cursor-pointer group"
+          className="flex items-center gap-3.5 text-left shrink-0 cursor-pointer group"
         >
-          <span className="w-11 h-11 rounded-full border-2 border-white/90 bg-white/12 backdrop-blur-md flex items-center justify-center overflow-hidden shadow-sm group-hover:scale-105 transition-transform">
-            <BrandLogo size="sm" className="!h-9 !w-9 !p-0.5 !bg-transparent !border-0 !shadow-none" />
+          <span className="h-14 px-2.5 rounded-2xl border border-white/75 bg-white/95 backdrop-blur-md flex items-center justify-center overflow-hidden shadow-[0_8px_24px_rgba(10,20,40,0.3)] group-hover:scale-105 transition-transform">
+            <BrandLogo size="md" className="!h-12 !w-[104px] !p-0.5 !bg-transparent !border-0 !shadow-none" />
           </span>
           <div className="hidden sm:block leading-tight">
-            <div className="text-sm font-bold font-heading text-white tracking-tight">
+            <div className="text-base font-bold font-heading text-white tracking-tight">
               Gefersa Academy
             </div>
-            <div className="text-[11px] text-white/75 font-medium">
+            <div className="text-xs text-white/80 font-medium">
               KG-1 – Grade 8
             </div>
           </div>
@@ -871,21 +871,33 @@ export function LoginScreen() {
         </div>
       )}
 
-      {/* Center Stage: Frosted-Glass Auth Card or Real Info Panel */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-8 sm:py-10">
+      {/* Center Stage: Styled Uppercase Headline + Frosted-Glass Auth Card or Real Info Panel */}
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center gap-5 px-4 sm:px-6 py-6 sm:py-8">
+        {activeNav === 'home' && (
+          <div className="text-center select-none max-w-3xl mx-auto">
+            <h1 className="font-heading font-extrabold uppercase tracking-[0.09em] leading-[1.15] text-2xl sm:text-3xl md:text-4xl drop-shadow-[0_4px_18px_rgba(10,20,40,0.55)]">
+              <span className="block text-white">GEFERSA ACADEMY</span>
+              <span className="block text-[#d7e8ff] text-lg sm:text-xl md:text-2xl tracking-[0.16em] mt-1 font-bold">
+                SCHOOL MANAGEMENT
+              </span>
+            </h1>
+            <div className="mx-auto mt-2.5 h-1 w-28 rounded-full bg-gradient-to-r from-[#5a8fff] via-white/85 to-[#f7c49a]" />
+          </div>
+        )}
+
         {activeNav !== 'home' ? (
           renderInfoPanel()
         ) : (
           <div
             className={`w-full ${
               isWideCard ? 'max-w-lg' : 'max-w-[390px]'
-            } backdrop-blur-xl bg-[#1e314e]/32 border border-white/35 rounded-2xl shadow-[0_24px_64px_rgba(10,20,40,0.48)] px-7 sm:px-9 py-8 sm:py-9 transition-all`}
+            } backdrop-blur-xl bg-[#1e314e]/32 border border-white/35 rounded-2xl shadow-[0_24px_64px_rgba(10,20,40,0.48)] px-7 sm:px-9 py-7 sm:py-8 transition-all`}
           >
             {/* Card Header */}
             <div className="text-center mb-6 space-y-1.5">
-              <h1 className="text-3xl font-bold font-heading text-white tracking-tight">
+              <h2 className="text-3xl font-bold font-heading text-white tracking-tight">
                 {cardHeading}
-              </h1>
+              </h2>
 
               {!user && (
                 <p className="text-xs text-white/85">

@@ -356,125 +356,73 @@ export function AppShell({
   const periodLabel = ethClock.ethTimeLabel.split(' ').slice(1).join(' ');
   const dateString = `${ethClock.ethParts.monthNameOm} ${ethClock.ethParts.day}`;
 
+  const welcomeTitle = isAdminPortal
+    ? language === 'om'
+      ? 'BAGA NAGAAN DHUFTAN — ADIMIINII'
+      : 'WELCOME ADMIN'
+    : `${language === 'om' ? 'BAGA NAGAAN DHUFTAN' : 'WELCOME'} ${roleLabels[effectiveRole].toUpperCase()}`;
+
   const sidebarContent = (
-    <div
-      className={`flex flex-col h-full w-64 border-r ${
-        isAdminPortal
-          ? 'bg-[#1b314f] text-sky-50 border-[#13253e]'
-          : 'bg-[#eef2f8] text-[#16263d] border-[#d0dbea]'
-      }`}
-    >
-      {/* School Identity Header */}
-      <div
-        className={`min-h-[72px] py-2.5 px-3.5 flex items-center justify-between gap-2 border-b shrink-0 ${
-          isAdminPortal ? 'border-white/10 bg-[#13253e]/70' : 'border-[#d0dbea] bg-white'
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => handleNavClick('dashboard')}
-          className="flex items-center gap-2.5 text-left min-w-0 cursor-pointer"
-        >
-          <BrandLogo size="sm" className="!h-11 !w-[92px] !p-1" />
-          <div className="min-w-0">
-            <div
-              className={`text-xs font-bold font-heading truncate ${
-                isAdminPortal ? 'text-white' : 'text-[#1b314f]'
-              }`}
-            >
-              Gefersa Academy
-            </div>
-            <div
-              className={`text-[11px] truncate flex items-center gap-1 ${
-                isAdminPortal ? 'text-[#f7c49a] font-semibold' : 'text-[#35547a] font-semibold'
-              }`}
-            >
-              {isAdminPortal ? (
-                <ShieldCheck className="w-3 h-3 text-[#f7c49a] shrink-0" />
-              ) : (
-                <Users className="w-3 h-3 text-[#5a8fff] shrink-0" />
-              )}
-              <span className="truncate">
-                {isAdminPortal ? copy.adminPortalLabel : roleLabels[effectiveRole]}
-              </span>
-            </div>
-          </div>
-        </button>
+    <div className="flex flex-col h-full w-64 bg-white text-[#23384d] border-r border-[#dceaf8] shadow-[2px_0_16px_rgba(14,130,224,0.05)]">
+      {/* Large Prominent Centered School Logo Header matching reference */}
+      <div className="pt-5 pb-4 px-4 flex flex-col items-center justify-center border-b border-[#eaf2fb] bg-white shrink-0 relative">
         <button
           type="button"
           onClick={() => setMobileNavOpen(false)}
-          className={`lg:hidden p-1.5 rounded-lg ${
-            isAdminPortal
-              ? 'text-blue-200 hover:text-white'
-              : 'text-slate-500 hover:text-slate-900'
-          }`}
+          className="lg:hidden absolute top-3 right-3 p-1.5 rounded-lg text-slate-500 hover:text-[#0e82e0]"
           aria-label="Close navigation"
         >
           <X className="w-5 h-5" />
         </button>
-      </div>
 
-      {/* Role Identity Strip */}
-      <div
-        className={`px-4 py-3 border-b flex items-center gap-2.5 shrink-0 ${
-          isAdminPortal ? 'border-white/10 bg-[#223c60]/55' : 'border-[#d0dbea] bg-[#e4ebf5]'
-        }`}
-      >
-        <div
-          className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-            isAdminPortal ? 'bg-[#5a8fff] text-white' : 'bg-[#1b314f] text-white'
-          }`}
+        <button
+          type="button"
+          onClick={() => handleNavClick('dashboard')}
+          className="flex flex-col items-center gap-1.5 text-center cursor-pointer group w-full"
         >
-          {(userProfile?.displayName || roleLabels[effectiveRole]).slice(0, 1).toUpperCase()}
-        </div>
-        <div className="min-w-0">
-          <div
-            className={`text-xs font-bold truncate ${
-              isAdminPortal ? 'text-white' : 'text-[#1b314f]'
-            }`}
-          >
-            {userProfile?.displayName || roleLabels[effectiveRole]}
+          <BrandLogo
+            size="lg"
+            className="!h-20 !w-[188px] !p-1.5 !bg-white !border-0 !shadow-none group-hover:scale-[1.03] transition-transform"
+          />
+          <div className="text-[11px] font-semibold tracking-wide text-[#0e82e0] flex items-center gap-1">
+            {isAdminPortal ? (
+              <ShieldCheck className="w-3.5 h-3.5 text-[#0e82e0] shrink-0" />
+            ) : (
+              <Users className="w-3.5 h-3.5 text-[#3ea2f4] shrink-0" />
+            )}
+            <span className="truncate">
+              {isAdminPortal ? copy.adminPortalLabel : roleLabels[effectiveRole]}
+            </span>
           </div>
-          <div
-            className={`text-[11px] truncate ${
-              isAdminPortal ? 'text-blue-200/80' : 'text-[#35547a]'
-            }`}
-          >
-            {isAdminPortal ? copy.adminProfileLabel : `${copy.userPortalLabel} · ${roleLabels[effectiveRole]}`}
-          </div>
-        </div>
+        </button>
       </div>
 
-      {/* Collapsible Accordion Menu Groups */}
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
+      {/* Clean White Accordion Menu matching reference */}
+      <nav className="flex-1 overflow-y-auto py-3 space-y-1">
         {visibleGroups.map((group) => {
           const isOpen = !!expandedGroups[group.id];
           const hasActive = group.items.some((item) => item.id === activeSection);
           return (
-            <div key={group.id} className="rounded-lg">
+            <div key={group.id}>
               <button
                 type="button"
                 onClick={() => toggleGroup(group.id)}
-                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                  isAdminPortal
-                    ? hasActive
-                      ? 'text-[#f7c49a] bg-white/8'
-                      : 'text-sky-100/80 hover:bg-white/6 hover:text-white'
-                    : hasActive
-                      ? 'text-[#1b314f] bg-[#dbe4f2]'
-                      : 'text-slate-700 hover:bg-[#e6edf6]'
+                className={`w-full flex items-center justify-between gap-2 px-4 py-2 text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                  hasActive
+                    ? 'text-[#0e82e0] bg-[#eef6fd]'
+                    : 'text-[#475b70] hover:bg-[#f4f9fe] hover:text-[#0e82e0]'
                 }`}
               >
                 <span className="truncate">{group.label}</span>
                 {isOpen ? (
                   <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-75" />
                 ) : (
-                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-55" />
                 )}
               </button>
 
               {isOpen && (
-                <div className="mt-0.5 pl-2 space-y-0.5 pb-1">
+                <div className="mt-0.5 space-y-0.5 pb-1">
                   {group.items.map((item) => {
                     const Icon = item.icon;
                     const isActive = activeSection === item.id;
@@ -483,23 +431,15 @@ export function AppShell({
                         key={item.id}
                         type="button"
                         onClick={() => handleNavClick(item.id)}
-                        className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs transition-colors text-left cursor-pointer ${
-                          isAdminPortal
-                            ? isActive
-                              ? 'bg-[#5a8fff] text-white font-semibold shadow-xs'
-                              : 'text-sky-100/85 hover:bg-white/10 hover:text-white font-medium'
-                            : isActive
-                              ? 'bg-[#5a8fff] text-white font-semibold shadow-xs'
-                              : 'text-slate-700 hover:bg-white hover:text-[#1b314f] font-medium'
+                        className={`w-full flex items-center gap-3 pl-5 pr-4 py-2 text-xs transition-colors text-left cursor-pointer border-l-[3px] ${
+                          isActive
+                            ? 'border-[#0e82e0] bg-[#ecf5fd] text-[#0e82e0] font-semibold'
+                            : 'border-transparent text-[#34495e] hover:bg-[#f4f9fe] hover:text-[#0e82e0] font-medium'
                         }`}
                       >
                         <Icon
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            isActive
-                              ? 'text-white'
-                              : isAdminPortal
-                                ? 'text-blue-200/75'
-                                : 'text-[#35547a]'
+                          className={`w-4 h-4 shrink-0 ${
+                            isActive ? 'text-[#0e82e0]' : 'text-[#5b7083]'
                           }`}
                         />
                         <span className="truncate">{navLabels[item.id]}</span>
@@ -513,14 +453,8 @@ export function AppShell({
         })}
       </nav>
 
-      {/* Distinct Admin vs Campus User Footer */}
-      <div
-        className={`p-3 border-t shrink-0 space-y-2 ${
-          isAdminPortal
-            ? 'border-white/10 bg-[#13253e]/85'
-            : 'border-[#d0dbea] bg-white'
-        }`}
-      >
+      {/* Clean Footer with Role Privacy Preserved */}
+      <div className="p-3 border-t border-[#eaf2fb] shrink-0 space-y-2 bg-[#f8fbff]">
         {isAdmin && previewRole && previewRole !== 'admin' ? (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 space-y-1.5">
             <div className="text-[11px] font-semibold text-amber-900 truncate">
@@ -532,7 +466,7 @@ export function AppShell({
                 setPreviewRole(null);
                 handleNavClick('dashboard');
               }}
-              className="w-full py-1 px-2 rounded bg-[#1b314f] text-white text-[11px] font-semibold hover:bg-[#13253e] transition-colors whitespace-nowrap"
+              className="w-full py-1 px-2 rounded bg-[#0e82e0] text-white text-[11px] font-semibold hover:bg-[#0b6fc2] transition-colors whitespace-nowrap cursor-pointer"
             >
               {copy.backToAdmin}
             </button>
@@ -546,18 +480,10 @@ export function AppShell({
             className="min-w-0 flex-1 text-left group cursor-pointer"
             title={copy.openMyProfile}
           >
-            <div
-              className={`text-xs font-semibold truncate group-hover:underline ${
-                isAdminPortal ? 'text-white' : 'text-[#16263d]'
-              }`}
-            >
+            <div className="text-xs font-semibold truncate text-[#1d3449] group-hover:text-[#0e82e0] group-hover:underline">
               {userProfile?.displayName || 'Account'}
             </div>
-            <div
-              className={`text-[11px] truncate ${
-                isAdminPortal ? 'text-blue-200/75' : 'text-slate-500'
-              }`}
-            >
+            <div className="text-[11px] truncate text-[#5b7083]">
               {roleLabels[effectiveRole]}
             </div>
           </button>
@@ -565,11 +491,7 @@ export function AppShell({
             type="button"
             onClick={signOut}
             title={copy.signOut}
-            className={`p-1.5 rounded-lg transition-colors shrink-0 cursor-pointer ${
-              isAdminPortal
-                ? 'text-blue-200/75 hover:text-rose-300 hover:bg-white/10'
-                : 'text-slate-500 hover:text-rose-600 hover:bg-rose-50'
-            }`}
+            className="p-1.5 rounded-lg transition-colors shrink-0 cursor-pointer text-slate-500 hover:text-rose-600 hover:bg-rose-50"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -579,7 +501,7 @@ export function AppShell({
   );
 
   return (
-    <div className="min-h-screen bg-[#f1f4fa] flex">
+    <div className="min-h-screen bg-[#f5f9fe] flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block shrink-0 no-print">{sidebarContent}</aside>
 
@@ -587,7 +509,7 @@ export function AppShell({
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex no-print">
           <div
-            className="fixed inset-0 bg-[#0f1d33]/55 backdrop-blur-xs"
+            className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs"
             onClick={() => setMobileNavOpen(false)}
           />
           <div className="relative z-10 h-full">{sidebarContent}</div>
@@ -596,95 +518,88 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Strict 3-Zone Top Bar */}
-        <header
-          className={`h-16 border-b px-4 md:px-6 flex items-center justify-between gap-4 shrink-0 no-print ${
-            isAdminPortal
-              ? 'bg-[#fafcff] border-[#cfd9e8]'
-              : 'bg-white border-[#dbe3f0]'
-          }`}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg"
-              aria-label="Open menu"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div className="min-w-0">
-              <div
-                className={`text-[11px] font-semibold hidden sm:block truncate ${
-                  isAdminPortal ? 'text-[#1b314f]' : 'text-[#35547a]'
-                }`}
+        {/* Signature Two-Tone Royal Azure-Blue Header Bar matching reference */}
+        <header className="shrink-0 no-print">
+          <div className="h-[76px] bg-[#0e82e0] text-white px-4 md:px-7 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(true)}
+                className="lg:hidden p-2 -ml-2 text-white/90 hover:text-white hover:bg-white/10 rounded-lg cursor-pointer"
+                aria-label="Open menu"
               >
-                {isAdminPortal
-                  ? copy.adminPortalLabel
-                  : `${copy.userPortalLabel} · ${roleLabels[effectiveRole]}`}
+                <Menu className="w-5 h-5" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="text-sm sm:text-base md:text-[19px] font-extrabold tracking-[0.06em] uppercase font-heading truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.18)] leading-tight">
+                  <span className="text-white">GEFERSA ACADEMY</span>{' '}
+                  <span className="text-[#cce9ff] font-bold">SCHOOL MANAGEMENT</span>
+                </h1>
+                <div className="text-[11px] font-medium text-sky-100/95 hidden sm:flex items-center gap-1.5 truncate mt-0.5">
+                  <span className="uppercase tracking-wider font-semibold text-white/95">
+                    {activeSection === 'dashboard' ? welcomeTitle : navLabels[activeSection]}
+                  </span>
+                  <span className="opacity-60">·</span>
+                  <span>
+                    {ethClock.ethParts.monthNameOm} {ethClock.ethParts.day}, {ethClock.ethParts.year} · {ethClock.ethTimeLabel}
+                  </span>
+                </div>
               </div>
-              <h1 className="text-base md:text-lg font-bold text-[#16263d] font-heading truncate">
-                {navLabels[activeSection]}
-              </h1>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="relative hidden md:block w-48 lg:w-60">
+                <Search className="w-3.5 h-3.5 text-white/80 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={globalSearch}
+                  onChange={(e) => onGlobalSearchChange(e.target.value)}
+                  placeholder={copy.searchPlaceholder}
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white/15 border border-white/30 rounded-full text-white placeholder:text-sky-100/85 focus:outline-none focus:bg-white/25 focus:border-white"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleNavClick('notify')}
+                title={navLabels.notify}
+                className="w-9 h-9 rounded-full bg-white/18 hover:bg-white/28 border border-white/30 flex items-center justify-center text-white transition-colors cursor-pointer"
+              >
+                <Bell className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleNavClick('events')}
+                title={navLabels.events}
+                className="hidden sm:flex w-9 h-9 rounded-full bg-white/18 hover:bg-white/28 border border-white/30 items-center justify-center text-white transition-colors cursor-pointer"
+              >
+                <Calendar className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setLanguage(language === 'en' ? 'om' : 'en')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white/18 hover:bg-white/28 border border-white/35 rounded-full text-[11px] font-bold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="Switch language"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>{language === 'en' ? 'OM' : 'EN'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleNavClick('profile')}
+                title={copy.openMyProfile}
+                className="w-11 h-11 rounded-full bg-white border-2 border-[#7cc6fb] text-[#0e82e0] font-bold text-sm flex items-center justify-center shadow-sm hover:scale-105 transition-transform shrink-0 cursor-pointer overflow-hidden"
+              >
+                {(userProfile?.displayName || roleLabels[effectiveRole]).slice(0, 1).toUpperCase()}
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 md:gap-2.5">
-            <div className="relative hidden md:block w-52 lg:w-64">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                value={globalSearch}
-                onChange={(e) => onGlobalSearchChange(e.target.value)}
-                placeholder={copy.searchPlaceholder}
-                className="w-full pl-9 pr-3 py-1.5 text-sm bg-[#f1f4fa] border border-[#cfd9e8] rounded-full focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#5a8fff]/25 focus:border-[#5a8fff]"
-              />
-            </div>
-
-            <div
-              className="hidden lg:inline-flex items-center gap-2 px-2.5 py-1.5 bg-[#eef2f8] border border-[#d0dbea] rounded-lg text-xs font-semibold text-[#1b314f] tabular-nums whitespace-nowrap shrink-0"
-              title={`${ethClock.ethDateLabel} · ${ethClock.standardTimeLabel} (${ethClock.gregorianDateLabel})`}
-            >
-              <Calendar className="w-3.5 h-3.5 text-[#5a8fff]" />
-              <span>
-                {ethClock.ethParts.monthNameOm} {ethClock.ethParts.day}, {ethClock.ethParts.year}
-              </span>
-              <span className="text-[#e0894f]">·</span>
-              <span className="text-[#35547a]">{ethClock.ethTimeLabel}</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => handleNavClick('profile')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 border cursor-pointer ${
-                activeSection === 'profile'
-                  ? isAdminPortal
-                    ? 'bg-[#1b314f] text-white border-[#1b314f]'
-                    : 'bg-[#5a8fff] text-white border-[#5a8fff]'
-                  : 'bg-white text-[#16263d] border-[#cfd9e8] hover:bg-[#eef2f8]'
-              }`}
-              title={copy.openMyProfile}
-            >
-              {isAdminPortal ? (
-                <ShieldCheck className="w-3.5 h-3.5 text-[#e0894f] shrink-0" />
-              ) : (
-                <UserCog className="w-3.5 h-3.5 text-[#5a8fff] shrink-0" />
-              )}
-              <span className="hidden sm:inline">
-                {isAdminPortal ? copy.adminProfileLabel : copy.userProfileLabel}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setLanguage(language === 'en' ? 'om' : 'en')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-[#cfd9e8] rounded-lg text-xs font-semibold text-[#16263d] hover:bg-[#eef2f8] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Switch language"
-            >
-              <Globe className="w-3.5 h-3.5 text-[#5a8fff]" />
-              <span>{language === 'en' ? 'OM' : 'EN'}</span>
-            </button>
-          </div>
+          {/* Iconic Light Sky Accent Sub-Strip matching reference */}
+          <div className="h-3 bg-[#43a5ee]" />
         </header>
 
         {/* Admin Portal Switcher Bar */}
@@ -692,12 +607,12 @@ export function AppShell({
           <div
             className={`border-b px-4 md:px-6 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 no-print ${
               isAdminPortal
-                ? 'bg-[#1b314f]/5 border-[#cfd9e8]'
-                : 'bg-[#fff4ec] border-[#f2ccb1]'
+                ? 'bg-[#edf5fd] border-[#d2e6fa]'
+                : 'bg-amber-50 border-amber-200'
             }`}
           >
-            <div className="flex items-center gap-2 text-xs font-medium text-[#1b314f] min-w-0">
-              <ShieldCheck className="w-4 h-4 text-[#5a8fff] shrink-0" />
+            <div className="flex items-center gap-2 text-xs font-medium text-[#17365d] min-w-0">
+              <ShieldCheck className="w-4 h-4 text-[#0e82e0] shrink-0" />
               <span className="truncate">
                 {isAdminPortal
                   ? language === 'om'
@@ -718,8 +633,8 @@ export function AppShell({
                 }}
                 className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   !previewRole || previewRole === 'admin'
-                    ? 'bg-[#1b314f] text-white'
-                    : 'bg-white text-[#16263d] border border-[#cfd9e8] hover:bg-[#eef2f8]'
+                    ? 'bg-[#0e82e0] text-white'
+                    : 'bg-white text-[#17365d] border border-[#cfe3f7] hover:bg-[#e5f1fc]'
                 }`}
               >
                 {copy.adminPortalLabel}
@@ -734,8 +649,8 @@ export function AppShell({
                   }}
                   className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     previewRole === r
-                      ? 'bg-[#5a8fff] text-white'
-                      : 'bg-white text-slate-700 border border-[#cfd9e8] hover:bg-[#eef2f8]'
+                      ? 'bg-[#3ea2f4] text-white'
+                      : 'bg-white text-slate-700 border border-[#cfe3f7] hover:bg-[#e5f1fc]'
                   }`}
                 >
                   {roleLabels[r]}
@@ -750,17 +665,17 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Right Quick-Action Rail harmonized with sunset peach/amber & twilight navy */}
-      <aside className="hidden xl:flex w-20 shrink-0 bg-[#fff5ee] border-l border-[#f1d5c2] flex-col items-center py-3 px-1.5 gap-2 no-print">
+      {/* Right Quick-Action Rail harmonized with pale sky-blue theme */}
+      <aside className="hidden xl:flex w-20 shrink-0 bg-[#eef6fd] border-l border-[#d2e6fa] flex-col items-center py-3 px-1.5 gap-2 no-print">
         <div
-          className="text-center pb-2 border-b border-[#f1d5c2] w-full"
+          className="text-center pb-2 border-b border-[#d2e6fa] w-full"
           title={`${ethClock.ethDateLabel} · ${ethClock.standardTimeLabel}`}
         >
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[#b85d35]">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#0e82e0]">
             {language === 'om' ? "SA'AATII ET" : 'ETH TIME'}
           </div>
-          <div className="text-[11px] font-bold text-[#1b314f] tabular-nums mt-0.5">{timeString}</div>
-          <div className="text-[9px] font-semibold text-[#35547a] truncate">{periodLabel}</div>
+          <div className="text-[11px] font-bold text-[#17365d] tabular-nums mt-0.5">{timeString}</div>
+          <div className="text-[9px] font-semibold text-[#0e82e0] truncate">{periodLabel}</div>
           <div className="text-[10px] text-slate-600 tabular-nums">{dateString}</div>
         </div>
 
@@ -781,10 +696,10 @@ export function AppShell({
                 }}
                 className={`w-full py-2 px-1 rounded-lg flex flex-col items-center gap-1 text-center transition-colors cursor-pointer ${
                   item.accent
-                    ? 'bg-[#e9844e] text-white hover:bg-[#d66f3b] shadow-xs'
+                    ? 'bg-[#3ea2f4] text-white hover:bg-[#0e82e0] shadow-xs'
                     : isActive
-                      ? 'bg-[#5a8fff] text-white'
-                      : 'text-[#1b314f] hover:bg-[#f7e5d8]'
+                      ? 'bg-[#0e82e0] text-white'
+                      : 'text-[#1d3449] hover:bg-[#dcecfb]'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />

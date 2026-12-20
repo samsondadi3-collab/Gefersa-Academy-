@@ -15,8 +15,8 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #f1f4fa;
-    color: #16263d;
+    background-color: #f5f9fe;
+    color: #1d3449;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

@@ -1,5 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckSquare, IdCard, Pencil, Plus, Printer, Send, ShieldCheck, Trash2, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Award,
+  Check,
+  CheckSquare,
+  Copy,
+  FileText,
+  IdCard,
+  Pencil,
+  Plus,
+  Printer,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { db, generateDocId, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { ensurePrimaryClassInFirestore } from '../../lib/seedData';
@@ -18,6 +34,7 @@ import {
 import { BrandLogo } from '../BrandLogo';
 import { ExamAdmitCardModal } from './ExamAdmitCardModal';
 import { ExamSchedulePanel } from './ExamSchedulePanel';
+import { ReportCardModal, type ReportCardStudentData } from './ReportCardModal';
 import {
   buildMarkLockKey,
   logMarkAuditEvent,
@@ -1194,10 +1211,11 @@ export function ExamsModule({ globalSearch }: { globalSearch: string }) {
 }
 
 export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection) => void }) {
-  const { user, userProfile, effectiveRole, settings } = useAuth();
-  const { classes, exams, subjects, students, marks, teacherSubmissions, documents } = useSchoolData();
+  const { user, userProfile, effectiveRole, language, settings } = useAuth();
+  const { classes, exams, subjects, students, marks, attendance, teacherSubmissions, documents } = useSchoolData();
   const canEdit = effectiveRole === 'admin' || effectiveRole === 'teacher';
   const isAdminRole = effectiveRole === 'admin';
+  const isOm = language === 'om';
   const gradeScale = useMemo(() => parseGradingScale(settings?.gradingScaleJson), [settings?.gradingScaleJson]);
 
   const mySubmissions = useMemo(
@@ -1223,8 +1241,12 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
   const [submittingReport, setSubmittingReport] = useState(false);
   const [submissionNotes, setSubmissionNotes] = useState('');
 
-  // Report Card Student Selector
+  // Report Card Student Selector & Automated Summary Controls (independent of teacher mark entry)
   const [reportStudentId, setReportStudentId] = useState('');
+  const [reportExamId, setReportExamId] = useState('');
+  const [reportViewMode, setReportViewMode] = useState<'summary' | 'breakdown'>('summary');
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
   useEffect(() => {
     if (!selectedClassId && classes.length > 0) {
@@ -1407,33 +1429,243 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
     }
   };
 
-  // Report Card Student Selection (for all roles)
+  // Report Card Student Selection (for all roles: Admin, Teacher, Student, Parent)
   const reportStudentList = canEdit ? classStudents : students;
   const activeReportStudent =
     reportStudentList.find((s) => s.id === reportStudentId) || reportStudentList[0] || null;
+
+  const activeReportClassExams = useMemo(() => {
+    if (!activeReportStudent) return [];
+    return exams.filter((ex) => ex.classId === activeReportStudent.classId);
+  }, [exams, activeReportStudent]);
+
+  useEffect(() => {
+    if (reportExamId && !activeReportClassExams.some((ex) => ex.id === reportExamId)) {
+      setReportExamId('');
+    }
+  }, [activeReportClassExams, reportExamId]);
+
   const activeReportMarks = useMemo(() => {
     if (!activeReportStudent) return [];
     return marks.filter(
       (m) =>
         m.studentId === activeReportStudent.id &&
-        (!selectedExamId || m.examId === selectedExamId)
+        (!reportExamId || m.examId === reportExamId)
     );
-  }, [activeReportStudent, marks, selectedExamId]);
+  }, [activeReportStudent, marks, reportExamId]);
 
-  const reportSummary = useMemo(() => {
-    let earned = 0;
-    let total = 0;
-    for (const m of activeReportMarks) {
-      if (m.score.toUpperCase() === 'AB') continue;
-      const val = Number(m.score);
-      if (!Number.isNaN(val)) {
-        earned += val;
-        total += m.maxScore || 100;
+  const activeReportClassSubjectsCount = useMemo(() => {
+    if (!activeReportStudent) return 0;
+    const assigned = subjects.filter((s) => s.classId === activeReportStudent.classId);
+    if (reportExamId) {
+      const ex = activeReportClassExams.find((e) => e.id === reportExamId);
+      if (ex && ex.subjectIds.length > 0) {
+        return assigned.filter((s) => ex.subjectIds.includes(s.id)).length;
       }
     }
-    const pct = total > 0 ? Math.round((earned / total) * 1000) / 10 : 0;
-    return { earned, total, pct, grade: total > 0 ? computeLetterGrade(String(pct), 100, gradeScale) : '—' };
-  }, [activeReportMarks, gradeScale]);
+    return assigned.length;
+  }, [activeReportStudent, subjects, reportExamId, activeReportClassExams]);
+
+  // Automatically aggregate scores per subject across all teachers/exams, skipping AB from denominators
+  const computedReport = useMemo(() => {
+    const subjectTotals = new Map<
+      string,
+      { subjectId: string; subjectName: string; score: number; maxScore: number; abCount: number; entryCount: number }
+    >();
+    let grandEarned = 0;
+    let grandMax = 0;
+    let abEntries = 0;
+
+    for (const m of activeReportMarks) {
+      const subName = subjects.find((s) => s.id === m.subjectId)?.name || m.subjectId;
+      const existing = subjectTotals.get(m.subjectId) || {
+        subjectId: m.subjectId,
+        subjectName: subName,
+        score: 0,
+        maxScore: 0,
+        abCount: 0,
+        entryCount: 0,
+      };
+      if (m.score.trim().toUpperCase() === 'AB') {
+        existing.abCount += 1;
+        abEntries += 1;
+        subjectTotals.set(m.subjectId, existing);
+        continue;
+      }
+      const val = Number(m.score);
+      if (!Number.isFinite(val)) continue;
+      const maxVal = Number(m.maxScore) > 0 ? Number(m.maxScore) : 100;
+      existing.score += val;
+      existing.maxScore += maxVal;
+      existing.entryCount += 1;
+      grandEarned += val;
+      grandMax += maxVal;
+      subjectTotals.set(m.subjectId, existing);
+    }
+
+    const subjectLines = Array.from(subjectTotals.values())
+      .map((s) => {
+        const roundedScore = Math.round(s.score * 10) / 10;
+        const pct = s.maxScore > 0 ? Math.round((s.score / s.maxScore) * 1000) / 10 : 0;
+        const grade = s.maxScore > 0 ? computeLetterGrade(String(pct), 100, gradeScale) : 'AB';
+        return {
+          ...s,
+          score: roundedScore,
+          pct,
+          grade,
+        };
+      })
+      .sort((a, b) => a.subjectName.localeCompare(b.subjectName));
+
+    const earned = Math.round(grandEarned * 10) / 10;
+    const total = grandMax;
+    const pct = total > 0 ? Math.round((grandEarned / total) * 1000) / 10 : 0;
+    const grade = total > 0 ? computeLetterGrade(String(pct), 100, gradeScale) : '—';
+
+    // Deduplicated attendance stats for the active student
+    let presentDays = 0;
+    let totalAttDays = 0;
+    let absentDays = 0;
+    if (activeReportStudent) {
+      const classDates = new Set<string>();
+      const absentDates = new Set<string>();
+      for (const sheet of attendance) {
+        if (sheet.type !== 'student' || sheet.classId !== activeReportStudent.classId || !sheet.date) continue;
+        classDates.add(sheet.date);
+        if (sheet.absentIds.includes(activeReportStudent.id)) {
+          absentDates.add(sheet.date);
+        }
+      }
+      totalAttDays = classDates.size;
+      absentDays = absentDates.size;
+      presentDays = Math.max(0, totalAttDays - absentDays);
+    }
+    const attendanceRate = totalAttDays > 0 ? Math.round((presentDays / totalAttDays) * 100) : null;
+
+    // Class ranking (computed honestly only for Admin/Teacher roles who see full class marks)
+    let rank = 0;
+    let totalStudentsInClass = 0;
+    if (canEdit && activeReportStudent && activeReportMarks.length > 0) {
+      const peerTotals = new Map<string, { score: number; maxScore: number }>();
+      for (const m of marks) {
+        if (m.classId !== activeReportStudent.classId) continue;
+        if (reportExamId && m.examId !== reportExamId) continue;
+        if (m.score.trim().toUpperCase() === 'AB') continue;
+        const val = Number(m.score);
+        if (!Number.isFinite(val)) continue;
+        const maxVal = Number(m.maxScore) > 0 ? Number(m.maxScore) : 100;
+        const prev = peerTotals.get(m.studentId) || { score: 0, maxScore: 0 };
+        peerTotals.set(m.studentId, { score: prev.score + val, maxScore: prev.maxScore + maxVal });
+      }
+      const ranked = Array.from(peerTotals.entries())
+        .map(([sid, t]) => ({
+          sid,
+          avg: t.maxScore > 0 ? Math.round((t.score / t.maxScore) * 1000) / 10 : 0,
+          score: Math.round(t.score * 10) / 10,
+        }))
+        .sort((a, b) => {
+          if (b.avg !== a.avg) return b.avg - a.avg;
+          return b.score - a.score;
+        });
+      totalStudentsInClass = ranked.length;
+      let prevAvg: number | null = null;
+      let prevScore: number | null = null;
+      let curRank = 0;
+      for (let i = 0; i < ranked.length; i += 1) {
+        if (prevAvg === ranked[i].avg && prevScore === ranked[i].score) {
+          // tied rank
+        } else {
+          curRank = i + 1;
+          prevAvg = ranked[i].avg;
+          prevScore = ranked[i].score;
+        }
+        if (ranked[i].sid === activeReportStudent.id) {
+          rank = curRank;
+          break;
+        }
+      }
+    }
+
+    return {
+      earned,
+      total,
+      pct,
+      grade,
+      abEntries,
+      subjectLines,
+      scoredSubjectCount: subjectLines.filter((s) => s.maxScore > 0).length,
+      attendanceRate,
+      presentDays,
+      absentDays,
+      totalAttDays,
+      rank,
+      totalStudentsInClass,
+    };
+  }, [activeReportMarks, activeReportStudent, subjects, gradeScale, attendance, canEdit, marks, reportExamId]);
+
+  const reportCardModalData = useMemo<ReportCardStudentData | null>(() => {
+    if (!activeReportStudent) return null;
+    const clsName =
+      activeReportStudent.className ||
+      classes.find((c) => c.id === activeReportStudent.classId)?.name ||
+      activeReportStudent.classId;
+    return {
+      studentId: activeReportStudent.id,
+      rollNo: activeReportStudent.rollNo || '',
+      fullName: activeReportStudent.fullName,
+      classId: activeReportStudent.classId,
+      className: clsName,
+      parentName: activeReportStudent.parentName || '',
+      rank: computedReport.rank,
+      totalStudentsInClass: computedReport.totalStudentsInClass,
+      subjects: computedReport.subjectLines
+        .filter((s) => s.maxScore > 0)
+        .map((s) => ({
+          subjectId: s.subjectId,
+          subjectName: s.subjectName,
+          score: s.score,
+          maxScore: s.maxScore,
+          pct: s.pct,
+          grade: s.grade,
+        })),
+      totalScore: computedReport.earned,
+      totalMax: computedReport.total,
+      averagePct: computedReport.pct,
+      letterGrade: computedReport.grade,
+      termLabel: 'Annual Summary',
+    };
+  }, [activeReportStudent, classes, computedReport]);
+
+  const handleCopyReportSms = async () => {
+    if (!activeReportStudent || computedReport.total <= 0) return;
+    const school = settings?.schoolName || 'Gefersa Academy';
+    const examLabel = reportExamId
+      ? activeReportClassExams.find((e) => e.id === reportExamId)?.name || ''
+      : isOm
+        ? 'Cuunfaa Qormaata Hunda'
+        : 'All Exams Cumulative';
+    const rankBit =
+      computedReport.rank > 0
+        ? isOm
+          ? `, Sadarkaa ${computedReport.rank}/${computedReport.totalStudentsInClass}`
+          : `, Rank ${computedReport.rank}/${computedReport.totalStudentsInClass}`
+        : '';
+    const text = isOm
+      ? `Bu’aa Qabxii (${school}) — ${activeReportStudent.fullName} (${activeReportStudent.className || activeReportStudent.classId}, ${examLabel}): Ida’ama ${computedReport.earned}/${computedReport.total}, Aveerejjii ${computedReport.pct}%, Qubee ${computedReport.grade}${rankBit}.`
+      : `Academic Result (${school}) — ${activeReportStudent.fullName} (${activeReportStudent.className || activeReportStudent.classId}, ${examLabel}): Total ${computedReport.earned}/${computedReport.total}, Average ${computedReport.pct}%, Grade ${computedReport.grade}${rankBit}.`;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = text;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    setCopiedSummary(true);
+    window.setTimeout(() => setCopiedSummary(false), 2000);
+  };
 
   return (
     <div className="space-y-6">
@@ -1812,18 +2044,30 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
 
       {canEdit && <MarkAuditLogPanel />}
 
-      {/* Report Card & Printable Marksheet */}
-      <section className="bg-white border border-slate-200 rounded-xl p-6 print-reset">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 no-print">
+      {/* Automated Report Card & Printable Marksheet (Accessible to Admin, Teacher, Student & Parent) */}
+      <section className="bg-white border border-[#d2e6fa] rounded-xl overflow-hidden print-reset">
+        <div className="px-5 py-4 bg-[#edf5fd] border-b border-[#d2e6fa] flex flex-wrap items-center justify-between gap-3 no-print">
           <div className="flex flex-wrap items-center gap-3">
-            <h3 className="text-base font-bold text-slate-900 font-heading">
-              Student Report Card
-            </h3>
+            <div className="flex items-center gap-2">
+              <Award className="w-5 h-5 text-[#0e82e0]" />
+              <div>
+                <h3 className="text-base font-bold text-[#17365d] font-heading">
+                  {isOm
+                    ? 'Kaardii Gabaasaa Ofumaan Hojjetamu'
+                    : 'Automated Student Report Card'}
+                </h3>
+                <p className="text-[11px] text-[#17365d]/75">
+                  {isOm
+                    ? 'Qabxiin gosa barnootaa hunda irraa ofumaan walitti ida’amee sadarkaa fi aveerejjii kenna.'
+                    : 'Automatically aggregates subject marks from all teachers to compute final totals, averages, and grades.'}
+                </p>
+              </div>
+            </div>
             {reportStudentList.length > 0 && (
               <select
                 value={activeReportStudent?.id || ''}
                 onChange={(e) => setReportStudentId(e.target.value)}
-                className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white"
+                className="px-3 py-1.5 text-xs font-medium border border-[#d2e6fa] rounded-lg bg-white text-[#17365d]"
               >
                 {reportStudentList.map((st) => (
                   <option key={st.id} value={st.id}>
@@ -1832,113 +2076,324 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
                 ))}
               </select>
             )}
-            {exams.length > 0 && (
-              <select
-                value={selectedExamId}
-                onChange={(e) => setSelectedExamId(e.target.value)}
-                className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white"
-              >
-                <option value="">All Exams</option>
-                {exams.map((ex) => (
-                  <option key={ex.id} value={ex.id}>
-                    {ex.name}
-                  </option>
-                ))}
-              </select>
-            )}
+            <select
+              value={reportExamId}
+              onChange={(e) => setReportExamId(e.target.value)}
+              className="px-3 py-1.5 text-xs font-medium border border-[#d2e6fa] rounded-lg bg-white text-[#17365d]"
+            >
+              <option value="">
+                {isOm ? 'Qormaata Hunda (Waliigala)' : 'All Exams (Cumulative)'}
+              </option>
+              {activeReportClassExams.map((ex) => (
+                <option key={ex.id} value={ex.id}>
+                  {ex.name}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-200 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50"
-          >
-            <Printer className="w-4 h-4" />
-            Print Report Card
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit && computedReport.total > 0 && (
+              <button
+                type="button"
+                onClick={handleCopyReportSms}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#d2e6fa] bg-white text-[#17365d] text-xs font-semibold rounded-lg hover:bg-[#dcebfa]"
+              >
+                {copiedSummary ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedSummary ? (isOm ? 'Koppii Ta’e' : 'Copied') : isOm ? 'SMS Koppii' : 'Copy SMS'}
+              </button>
+            )}
+            {reportCardModalData && computedReport.total > 0 && (
+              <button
+                type="button"
+                onClick={() => setReportModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#0e82e0] text-white text-xs font-semibold rounded-lg hover:bg-[#0a6ec2]"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                {isOm ? 'Kaardii A4 Bani' : 'Official A4 Card'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#d2e6fa] bg-white text-[#17365d] text-xs font-semibold rounded-lg hover:bg-[#dcebfa]"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              {isOm ? 'Printii' : 'Print'}
+            </button>
+          </div>
         </div>
 
-        {!activeReportStudent ? (
-          <p className="py-8 text-sm text-slate-500 text-center">
-            No student profile linked yet. Ask an administrator to link your account.
-          </p>
-        ) : (
-          <div className="pt-5 space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-              <div className="flex items-center gap-3">
-                <BrandLogo size="sm" />
-                <div>
-                  <div className="text-base font-bold text-slate-900 font-heading">
-                    {settings?.schoolName || 'Gefersa Academy'}
+        <div className="p-5 sm:p-6">
+          {!activeReportStudent ? (
+            <p className="py-8 text-sm text-slate-500 text-center">
+              {isOm
+                ? 'Profaayiliin barataa ammaaf walitti hin hidhamne. Maaloo adimiinii mana barumsaa qunnamaa.'
+                : 'No student profile linked yet. Ask an administrator to link your account.'}
+            </p>
+          ) : (
+            <div className="space-y-5">
+              {/* Student & School Header */}
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#d2e6fa] pb-4">
+                <div className="flex items-center gap-3">
+                  <BrandLogo size="sm" />
+                  <div>
+                    <div className="text-base font-bold text-[#17365d] font-heading">
+                      {settings?.schoolName || 'Gefersa Academy'}
+                    </div>
+                    <div className="text-xs text-[#0e82e0] font-medium">
+                      {isOm
+                        ? 'Gabaasa Bu’aa Barnootaa Ofumaan Shallagame'
+                        : 'Official Automated Academic Progress Report'}{' '}
+                      · {settings?.academicYear || '2026/2027'}
+                    </div>
                   </div>
-                  <div className="text-xs text-slate-500">
-                    Official Academic Progress Report · {settings?.academicYear || '2025–2026'}
+                </div>
+                <div className="text-right text-xs text-slate-600">
+                  <div className="font-bold text-[#17365d] text-sm">{activeReportStudent.fullName}</div>
+                  <div className="tabular-nums">
+                    Roll No: {activeReportStudent.rollNo || '—'} ·{' '}
+                    {activeReportStudent.className || activeReportStudent.classId}
                   </div>
                 </div>
               </div>
-              <div className="text-right text-xs text-slate-600">
-                <div className="font-semibold text-slate-900">{activeReportStudent.fullName}</div>
-                <div className="tabular-nums">
-                  Roll No: {activeReportStudent.rollNo} · {activeReportStudent.className || activeReportStudent.classId}
-                </div>
-              </div>
-            </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    <th className="py-2.5 px-4">Subject</th>
-                    <th className="py-2.5 px-4">Exam</th>
-                    <th className="py-2.5 px-4">Score</th>
-                    <th className="py-2.5 px-4">Grade</th>
-                    <th className="py-2.5 px-4">Remarks</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {activeReportMarks.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-8 text-center text-slate-500">
-                        No marks recorded for this selection yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    activeReportMarks.map((m) => {
-                      const sub = subjects.find((s) => s.id === m.subjectId);
-                      const ex = exams.find((e) => e.id === m.examId);
-                      return (
-                        <tr key={m.id}>
-                          <td className="py-2.5 px-4 font-medium text-slate-900">
-                            {sub?.name || m.subjectId}
-                          </td>
-                          <td className="py-2.5 px-4 text-slate-600">{ex?.name || m.examId}</td>
-                          <td className="py-2.5 px-4 tabular-nums font-semibold text-slate-900">
-                            {m.score} / {m.maxScore}
-                          </td>
-                          <td className="py-2.5 px-4 font-bold text-teal-700">{m.grade || '—'}</td>
-                          <td className="py-2.5 px-4 text-slate-600">{m.remarks || '—'}</td>
-                        </tr>
-                      );
-                    })
+              {/* Automated KPI Strip */}
+              {activeReportMarks.length > 0 && (
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                  <div className="bg-[#e3f0fc] border border-[#d2e6fa] rounded-xl p-3">
+                    <div className="text-[10px] font-semibold uppercase text-[#17365d]/70">
+                      {isOm ? 'Ida’ama' : 'Total Score'}
+                    </div>
+                    <div className="text-lg font-bold text-[#17365d] tabular-nums mt-0.5">
+                      {computedReport.earned} / {computedReport.total}
+                    </div>
+                  </div>
+                  <div className="bg-[#3ea2f4] border border-[#2d92e5] rounded-xl p-3 text-white">
+                    <div className="text-[10px] font-semibold uppercase text-sky-100">
+                      {isOm ? 'Aveerejjii' : 'Average %'}
+                    </div>
+                    <div className="text-lg font-bold tabular-nums mt-0.5">
+                      {computedReport.pct.toFixed(1)}%
+                    </div>
+                  </div>
+                  <div className="bg-[#e3f0fc] border border-[#d2e6fa] rounded-xl p-3">
+                    <div className="text-[10px] font-semibold uppercase text-[#17365d]/70">
+                      {isOm ? 'Qubee / Sadarkaa' : 'Final Grade'}
+                    </div>
+                    <div className="text-lg font-bold text-[#0e82e0] mt-0.5">
+                      {computedReport.grade}
+                      {computedReport.rank > 0 && (
+                        <span className="ml-2 text-xs font-semibold text-[#17365d] tabular-nums">
+                          ({isOm ? 'Sad.' : 'Rank'} {computedReport.rank}/{computedReport.totalStudentsInClass})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="bg-[#e3f0fc] border border-[#d2e6fa] rounded-xl p-3">
+                    <div className="text-[10px] font-semibold uppercase text-[#17365d]/70">
+                      {isOm ? 'Gosa Barnootaa' : 'Subjects Scored'}
+                    </div>
+                    <div className="text-lg font-bold text-[#17365d] tabular-nums mt-0.5">
+                      {computedReport.scoredSubjectCount}
+                      {activeReportClassSubjectsCount > 0 ? ` / ${activeReportClassSubjectsCount}` : ''}
+                    </div>
+                  </div>
+                  <div
+                    className={`col-span-2 lg:col-span-1 rounded-xl p-3 border ${
+                      computedReport.absentDays > 20
+                        ? 'bg-rose-50 border-rose-200 text-rose-800'
+                        : computedReport.pct >= 50
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : 'bg-amber-50 border-amber-200 text-amber-800'
+                    }`}
+                  >
+                    <div className="text-[10px] font-semibold uppercase opacity-80">
+                      {isOm ? 'Haala / Hordoffii' : 'Status / Attendance'}
+                    </div>
+                    <div className="text-sm font-bold mt-0.5">
+                      {computedReport.absentDays > 20
+                        ? isOm ? 'Hafinsa (>20)' : 'Hold (>20 Abs)'
+                        : computedReport.pct >= 50
+                          ? isOm ? 'Darbeera (Pass)' : 'Promoted / Pass'
+                          : isOm ? 'Gargaarsa Barbaada' : 'Needs Support'}
+                    </div>
+                    {computedReport.attendanceRate !== null && (
+                      <div className="text-[10px] tabular-nums opacity-80">
+                        {computedReport.attendanceRate}% ({computedReport.absentDays} {isOm ? 'hafan' : 'absent'})
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Warnings for Missing Subjects or >20 Absent Days */}
+              {activeReportClassSubjectsCount > 0 &&
+                computedReport.scoredSubjectCount > 0 &&
+                computedReport.scoredSubjectCount < activeReportClassSubjectsCount && (
+                  <div className="p-2.5 rounded-lg bg-[#edf5fd] border border-[#d2e6fa] text-xs text-[#17365d] flex items-center gap-2 no-print">
+                    <AlertTriangle className="w-4 h-4 text-[#0e82e0] shrink-0" />
+                    <span>
+                      {isOm
+                        ? `Gosa barnootaa ${activeReportClassSubjectsCount} keessaa ${computedReport.scoredSubjectCount} qabxiin galmaa’eera; kan hafan yeroo barsiisonni galchan ofumaan ida’ama.`
+                        : `${computedReport.scoredSubjectCount} of ${activeReportClassSubjectsCount} class subjects currently have scores; remaining subjects will aggregate automatically once entered.`}
+                    </span>
+                  </div>
+                )}
+
+              {computedReport.absentDays > 20 && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isOm
+                      ? `Barataan kun guyyaa ${computedReport.absentDays} waan hafeef ulaagaa qormaata xumuraa (>20 guyyaa) hin guutu.`
+                      : `This student has ${computedReport.absentDays} cumulative absent days, exceeding the 20-day limit for final exam eligibility.`}
+                  </span>
+                </div>
+              )}
+
+              {/* Summary vs Assessment Breakdown Tabs */}
+              {activeReportMarks.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+                  <div className="inline-flex items-center p-1 bg-[#edf5fd] rounded-lg gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setReportViewMode('summary')}
+                      className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
+                        reportViewMode === 'summary'
+                          ? 'bg-[#0e82e0] text-white'
+                          : 'text-[#17365d] hover:bg-[#dcebfa]'
+                      }`}
+                    >
+                      {isOm ? 'Cuunfaa Gosa Barnootaa (Auto)' : 'Subject Summary (Auto)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReportViewMode('breakdown')}
+                      className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
+                        reportViewMode === 'breakdown'
+                          ? 'bg-[#0e82e0] text-white'
+                          : 'text-[#17365d] hover:bg-[#dcebfa]'
+                      }`}
+                    >
+                      {isOm ? 'Qabxiiwwan Tokko Tokkoon' : 'Exam Breakdown'} ({activeReportMarks.length})
+                    </button>
+                  </div>
+                  {computedReport.abEntries > 0 && (
+                    <span className="text-[11px] text-amber-700 font-medium">
+                      {computedReport.abEntries}{' '}
+                      {isOm ? 'qormaata AB (hin dhiyaanne) ida’ama irraa hambifame' : 'AB mark(s) excluded from totals'}
+                    </span>
                   )}
-                </tbody>
-              </table>
-            </div>
+                </div>
+              )}
 
-            {activeReportMarks.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200 text-sm">
-                <div className="text-slate-600 tabular-nums">
-                  Total Earned: <span className="font-bold text-slate-900">{reportSummary.earned}</span> / {reportSummary.total}
-                </div>
-                <div className="text-slate-600 tabular-nums">
-                  Overall Average: <span className="font-bold text-slate-900">{reportSummary.pct}%</span> · Overall Grade:{' '}
-                  <span className="font-bold text-teal-700">{reportSummary.grade}</span>
-                </div>
+              {/* Table */}
+              <div className="overflow-x-auto border border-[#d2e6fa] rounded-xl">
+                {activeReportMarks.length === 0 ? (
+                  <div className="py-10 text-center text-sm text-slate-500">
+                    {isOm
+                      ? 'Filannoo kanaaf qabxiin galmaa’e ammaaf hin jiru.'
+                      : 'No marks recorded for this selection yet.'}
+                  </div>
+                ) : reportViewMode === 'summary' ? (
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="bg-[#0e82e0] text-white text-[11px] font-semibold uppercase tracking-wider">
+                        <th className="py-2.5 px-4">#</th>
+                        <th className="py-2.5 px-4">{isOm ? 'Gosa Barnootaa' : 'Subject'}</th>
+                        <th className="py-2.5 px-4 text-right">{isOm ? 'Ida’ama Qabxii' : 'Total Score'}</th>
+                        <th className="py-2.5 px-4 text-right">{isOm ? 'Olaanaa' : 'Max'}</th>
+                        <th className="py-2.5 px-4 text-right">%</th>
+                        <th className="py-2.5 px-4 text-center">{isOm ? 'Qubee' : 'Grade'}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#d2e6fa]/60">
+                      {computedReport.subjectLines.map((line, idx) => (
+                        <tr key={line.subjectId} className={idx % 2 === 1 ? 'bg-[#f5f9fe]' : 'bg-white'}>
+                          <td className="py-2.5 px-4 tabular-nums text-slate-500">{idx + 1}</td>
+                          <td className="py-2.5 px-4 font-semibold text-[#17365d]">
+                            {line.subjectName}
+                            {line.abCount > 0 && (
+                              <span className="ml-2 text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+                                {line.abCount} AB
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-4 text-right tabular-nums font-bold text-[#17365d]">
+                            {line.maxScore > 0 ? line.score : '—'}
+                          </td>
+                          <td className="py-2.5 px-4 text-right tabular-nums text-slate-500">
+                            {line.maxScore > 0 ? line.maxScore : '—'}
+                          </td>
+                          <td className="py-2.5 px-4 text-right tabular-nums font-semibold">
+                            {line.maxScore > 0 ? `${line.pct.toFixed(1)}%` : 'AB'}
+                          </td>
+                          <td className="py-2.5 px-4 text-center font-bold text-[#0e82e0]">
+                            {line.grade}
+                          </td>
+                        </tr>
+                      ))}
+                      <tr className="bg-[#e3f0fc] font-bold text-[#17365d] border-t-2 border-[#0e82e0]">
+                        <td colSpan={2} className="py-2.5 px-4">
+                          {isOm ? 'Ida’ama Waliigalaa (Grand Total)' : 'Grand Total'}
+                        </td>
+                        <td className="py-2.5 px-4 text-right tabular-nums">{computedReport.earned}</td>
+                        <td className="py-2.5 px-4 text-right tabular-nums">{computedReport.total}</td>
+                        <td className="py-2.5 px-4 text-right tabular-nums">
+                          {computedReport.pct.toFixed(1)}%
+                        </td>
+                        <td className="py-2.5 px-4 text-center text-[#0e82e0]">{computedReport.grade}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                ) : (
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="bg-[#f5f9fe] border-b border-[#d2e6fa] text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        <th className="py-2.5 px-4">{isOm ? 'Gosa Barnootaa' : 'Subject'}</th>
+                        <th className="py-2.5 px-4">{isOm ? 'Qormaata' : 'Exam'}</th>
+                        <th className="py-2.5 px-4 text-right">{isOm ? 'Qabxii' : 'Score'}</th>
+                        <th className="py-2.5 px-4 text-center">{isOm ? 'Qubee' : 'Grade'}</th>
+                        <th className="py-2.5 px-4">{isOm ? 'Yaada' : 'Remarks'}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {activeReportMarks.map((m) => {
+                        const sub = subjects.find((s) => s.id === m.subjectId);
+                        const ex = exams.find((e) => e.id === m.examId);
+                        return (
+                          <tr key={m.id}>
+                            <td className="py-2.5 px-4 font-semibold text-[#17365d]">
+                              {sub?.name || m.subjectId}
+                            </td>
+                            <td className="py-2.5 px-4 text-slate-600">{ex?.name || m.examId}</td>
+                            <td className="py-2.5 px-4 text-right tabular-nums font-semibold text-[#17365d]">
+                              {m.score} / {m.maxScore}
+                            </td>
+                            <td className="py-2.5 px-4 text-center font-bold text-[#0e82e0]">
+                              {m.grade || '—'}
+                            </td>
+                            <td className="py-2.5 px-4 text-slate-600">{m.remarks || '—'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </section>
+
+      {reportModalOpen && reportCardModalData && (
+        <ReportCardModal
+          data={reportCardModalData}
+          readOnly={!canEdit}
+          onClose={() => setReportModalOpen(false)}
+        />
+      )}
     </div>
   );
 }
