@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Printer, X } from 'lucide-react';
+import { CheckCircle2, Printer, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSchoolData } from '../../context/SchoolDataContext';
 import { formatEthiopianDate } from '../../lib/ethiopianCalendar';
@@ -24,22 +24,23 @@ export function ExamAdmitCardModal({
   exam: Exam;
   onClose: () => void;
 }) {
-  const { language, settings } = useAuth();
+  const { language, settings, effectiveRole } = useAuth();
   const { students, payments, documents } = useSchoolData();
   const schoolName = settings?.schoolName || 'Gefersa Academy';
+  const canViewFeeStatus = effectiveRole === 'admin' || effectiveRole === 'finance';
 
   const [onlyCleared, setOnlyCleared] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState('Room A');
 
   const classStudents = useMemo(() => {
     const list = students.filter((s) => s.classId === exam.classId);
-    if (!onlyCleared) return list;
+    if (!canViewFeeStatus || !onlyCleared) return list;
     return list.filter((st) => {
       const stPays = payments.filter((p) => p.studentId === st.id);
       if (stPays.length === 0) return true;
       return stPays.every((p) => p.status === 'paid');
     });
-  }, [students, payments, exam.classId, onlyCleared]);
+  }, [students, payments, exam.classId, onlyCleared, canViewFeeStatus]);
 
   const scheduleRows = useMemo(() => {
     return documents
@@ -62,12 +63,20 @@ export function ExamAdmitCardModal({
       .sort((a, b) => a.examDate.localeCompare(b.examDate));
   }, [documents, exam.classId, exam.startDate, selectedRoom]);
 
-  const getFeeClearance = (studentId: string) => {
-    const stPays = payments.filter((p) => p.studentId === studentId);
-    if (stPays.length === 0) return 'unrecorded';
-    const hasUnpaid = stPays.some((p) => p.status !== 'paid');
-    return hasUnpaid ? 'due' : 'cleared';
-  };
+  const feeSummary = useMemo(() => {
+    const list = students.filter((s) => s.classId === exam.classId);
+    let cleared = 0;
+    let due = 0;
+    for (const st of list) {
+      const stPays = payments.filter((p) => p.studentId === st.id);
+      if (stPays.length > 0 && stPays.some((p) => p.status !== 'paid')) {
+        due += 1;
+      } else {
+        cleared += 1;
+      }
+    }
+    return { cleared, due };
+  }, [students, payments, exam.classId]);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
@@ -92,15 +101,25 @@ export function ExamAdmitCardModal({
               placeholder="Hall / Room"
               className="px-2.5 py-1 text-xs rounded-lg text-slate-900 bg-white w-28"
             />
-            <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                checked={onlyCleared}
-                onChange={(e) => setOnlyCleared(e.target.checked)}
-                className="accent-[#6ee7b7]"
-              />
-              {language === 'om' ? 'Kaffaltii Xumuran Qofa' : 'Fee Cleared Only'}
-            </label>
+            {canViewFeeStatus && (
+              <>
+                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white/10 text-[10px] text-emerald-100">
+                  <ShieldCheck className="w-3 h-3 text-[#6ee7b7]" />
+                  {language === 'om'
+                    ? `Iccitii: ${feeSummary.cleared} qulqulluu · ${feeSummary.due} hafaa`
+                    : `Private: ${feeSummary.cleared} cleared · ${feeSummary.due} due`}
+                </span>
+                <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={onlyCleared}
+                    onChange={(e) => setOnlyCleared(e.target.checked)}
+                    className="accent-[#6ee7b7]"
+                  />
+                  {language === 'om' ? 'Kaffaltii Xumuran Qofa' : 'Fee Cleared Only'}
+                </label>
+              </>
+            )}
             <button
               type="button"
               onClick={() => window.print()}
@@ -125,7 +144,6 @@ export function ExamAdmitCardModal({
           ) : (
             <div className="grid grid-cols-1 gap-5">
               {classStudents.map((st) => {
-                const clearance = getFeeClearance(st.id);
                 return (
                   <div
                     key={st.id}
@@ -148,27 +166,9 @@ export function ExamAdmitCardModal({
                           </div>
                         </div>
                       </div>
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase rounded border ${
-                          clearance === 'cleared'
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                            : clearance === 'due'
-                              ? 'bg-amber-50 border-amber-300 text-amber-800'
-                              : 'bg-slate-50 border-slate-300 text-slate-700'
-                        }`}
-                      >
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase rounded border bg-[#e8f5f1] border-[#b9ddd2] text-[#0b5546]">
                         <CheckCircle2 className="w-3 h-3" />
-                        {clearance === 'cleared'
-                          ? language === 'om'
-                            ? 'Kaffaltiin Qulqulluu'
-                            : 'Fee Cleared'
-                          : clearance === 'due'
-                            ? language === 'om'
-                              ? 'Kaffaltiin Hafeera'
-                              : 'Fee Balance Due'
-                            : language === 'om'
-                              ? 'Eeyyama Waajjiraa'
-                              : 'Office Check'}
+                        {language === 'om' ? 'Seeraa / Eeyyamame' : 'Authorized'}
                       </span>
                     </div>
 

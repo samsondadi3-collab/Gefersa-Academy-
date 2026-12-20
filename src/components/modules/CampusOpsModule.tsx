@@ -13,6 +13,8 @@ import {
   CreditCard,
   Database,
   Download,
+  Eye,
+  EyeOff,
   GraduationCap,
   MessageSquare,
   Pencil,
@@ -29,6 +31,7 @@ import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/fir
 import { db, generateDocId, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { formatEthiopianDate } from '../../lib/ethiopianCalendar';
 import { compressImageToDataUrl, isSafeImageDataUrl } from '../../lib/imageUtils';
+import { maskEmail, maskPhone, maskText } from '../../lib/privacyUtils';
 import { loadStarterSchoolData, syncPrimaryClassesAndMaterials } from '../../lib/seedData';
 import { useAuth } from '../../context/AuthContext';
 import { useSchoolData } from '../../context/SchoolDataContext';
@@ -45,6 +48,8 @@ import {
   type TransportRoute,
 } from '../../types/school';
 import { SchoolBackupPanel } from './SchoolBackupPanel';
+import { ParentMeetingsPanel } from './ParentMeetingsPanel';
+import { StaffLeavePanel } from './StaffLeavePanel';
 
 export function EventsModule({ globalSearch }: { globalSearch: string }) {
   const { user, effectiveRole, language } = useAuth();
@@ -52,6 +57,7 @@ export function EventsModule({ globalSearch }: { globalSearch: string }) {
   const canEdit = effectiveRole === 'admin' || effectiveRole === 'teacher';
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [eventsTab, setEventsTab] = useState<'events' | 'ptm'>('events');
   const [editing, setEditing] = useState<SchoolEvent | null>(null);
   const [saving, setSaving] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -175,21 +181,46 @@ export function EventsModule({ globalSearch }: { globalSearch: string }) {
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between">
-        <div className="text-sm text-slate-600 tabular-nums">{filteredEvents.length} school events</div>
-        {canEdit && (
-          <button
-            type="button"
-            onClick={openAdd}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 text-white text-sm font-semibold rounded-lg hover:bg-teal-700"
-          >
-            <Plus className="w-4 h-4" />
-            Add Event
-          </button>
-        )}
+      <div className="bg-white border border-[#dce4e0] rounded-xl p-2 flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setEventsTab('events')}
+          className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+            eventsTab === 'events' ? 'bg-[#0b3936] text-white' : 'text-slate-700 hover:bg-[#f4f9f6]'
+          }`}
+        >
+          {language === 'om' ? 'Qophiiwwan Mana Barumsaa' : 'School Events'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setEventsTab('ptm')}
+          className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+            eventsTab === 'ptm' ? 'bg-[#0b3936] text-white' : 'text-slate-700 hover:bg-[#f4f9f6]'
+          }`}
+        >
+          {language === 'om' ? 'Beellama Maatii & Barsiisaa' : 'Parent–Teacher Meetings'}
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {eventsTab === 'ptm' ? (
+        <ParentMeetingsPanel />
+      ) : (
+        <>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between">
+            <div className="text-sm text-slate-600 tabular-nums">{filteredEvents.length} school events</div>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={openAdd}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 text-white text-sm font-semibold rounded-lg hover:bg-teal-700"
+              >
+                <Plus className="w-4 h-4" />
+                Add Event
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredEvents.length === 0 ? (
           <div className="col-span-full bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
             No events scheduled yet.
@@ -251,7 +282,9 @@ export function EventsModule({ globalSearch }: { globalSearch: string }) {
             </div>
           ))
         )}
-      </div>
+          </div>
+        </>
+      )}
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
@@ -491,6 +524,11 @@ export function NotifyModule({ globalSearch }: { globalSearch: string }) {
         error?: string;
         sent?: number;
         failed?: number;
+        skippedInvalid?: number;
+        skippedCooldown?: number;
+        skippedDuplicate?: number;
+        skippedQuota?: number;
+        dailyRemaining?: number;
         provider?: string;
       };
       if (!res.ok) {
@@ -504,12 +542,25 @@ export function NotifyModule({ globalSearch }: { globalSearch: string }) {
         });
         return;
       }
+      const skipCount =
+        (data.skippedInvalid ?? 0) +
+        (data.skippedCooldown ?? 0) +
+        (data.skippedDuplicate ?? 0) +
+        (data.skippedQuota ?? 0);
+      const skipNoteOm = skipCount > 0 ? `, irra darbame ${skipCount}` : '';
+      const skipNoteEn = skipCount > 0 ? `, ${skipCount} skipped (cooldown/dedup/invalid)` : '';
+      const quotaNote =
+        typeof data.dailyRemaining === 'number'
+          ? language === 'om'
+            ? ` · Kootaa guyyaa hafe: ${data.dailyRemaining}`
+            : ` · Daily remaining: ${data.dailyRemaining}`
+          : '';
       setSmsFeedback({
         type: 'ok',
         text:
           language === 'om'
-            ? `Karaa ${data.provider || 'SMS Gateway'}: ergame ${data.sent ?? 0}, kufe ${data.failed ?? 0}.`
-            : `Sent via ${data.provider || 'SMS Gateway'}: ${data.sent ?? 0} delivered, ${data.failed ?? 0} failed.`,
+            ? `Karaa ${data.provider || 'SMS Gateway'}: ergame ${data.sent ?? 0}, kufe ${data.failed ?? 0}${skipNoteOm}${quotaNote}.`
+            : `Sent via ${data.provider || 'SMS Gateway'}: ${data.sent ?? 0} delivered, ${data.failed ?? 0} failed${skipNoteEn}${quotaNote}.`,
       });
       // Save dispatch log to Firestore notifications
       await setDoc(doc(db, 'notifications', generateDocId('sms')), {
@@ -1819,10 +1870,11 @@ export function TransportModule({ globalSearch }: { globalSearch: string }) {
 }
 
 export function LeavesModule() {
-  const { user, effectiveRole } = useAuth();
+  const { user, effectiveRole, language } = useAuth();
   const { leaves, classes } = useSchoolData();
   const canEdit = effectiveRole === 'admin' || effectiveRole === 'teacher';
 
+  const [leavesTab, setLeavesTab] = useState<'holidays' | 'staff'>('holidays');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<LeavePeriod | null>(null);
   const [saving, setSaving] = useState(false);
@@ -1906,21 +1958,46 @@ export function LeavesModule() {
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between">
-        <div className="text-sm text-slate-600 tabular-nums">{leaves.length} scheduled holidays & leaves</div>
-        {canEdit && (
-          <button
-            type="button"
-            onClick={openAdd}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 text-white text-sm font-semibold rounded-lg hover:bg-teal-700"
-          >
-            <Plus className="w-4 h-4" />
-            Add Leave / Holiday
-          </button>
-        )}
+      <div className="bg-white border border-[#dce4e0] rounded-xl p-2 flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setLeavesTab('holidays')}
+          className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+            leavesTab === 'holidays' ? 'bg-[#0b3936] text-white' : 'text-slate-700 hover:bg-[#f4f9f6]'
+          }`}
+        >
+          {language === 'om' ? 'Ayyaanota & Boqonnaa Kutaa' : 'School Holidays'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setLeavesTab('staff')}
+          className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+            leavesTab === 'staff' ? 'bg-[#0b3936] text-white' : 'text-slate-700 hover:bg-[#f4f9f6]'
+          }`}
+        >
+          {language === 'om' ? 'Gaaffii Boqonnaa Hojjettootaa' : 'Staff Leave Requests'}
+        </button>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      {leavesTab === 'staff' ? (
+        <StaffLeavePanel />
+      ) : (
+        <>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between">
+            <div className="text-sm text-slate-600 tabular-nums">{leaves.length} scheduled holidays & leaves</div>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={openAdd}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 text-white text-sm font-semibold rounded-lg hover:bg-teal-700"
+              >
+                <Plus className="w-4 h-4" />
+                Add Leave / Holiday
+              </button>
+            )}
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -1970,7 +2047,9 @@ export function LeavesModule() {
             )}
           </tbody>
         </table>
-      </div>
+          </div>
+        </>
+      )}
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
@@ -2688,6 +2767,7 @@ export function ProfileModule({
   });
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+  const [showPrivateContact, setShowPrivateContact] = useState(false);
 
   useEffect(() => {
     if (userProfile) {
@@ -2738,14 +2818,16 @@ export function ProfileModule({
     [payments]
   );
 
-  // Linked institutional records for Campus Users
+  // Linked institutional records for Campus Users (never expose real records in preview mode)
   const linkedTeacher = useMemo(() => {
-    const match = teachers.find(
-      (t) =>
-        (user?.uid && t.userUid === user.uid) ||
-        (userEmailLower && t.email.toLowerCase() === userEmailLower)
+    if (isPreviewingUser) return null;
+    return (
+      teachers.find(
+        (t) =>
+          (user?.uid && t.userUid === user.uid) ||
+          (userEmailLower && t.email.toLowerCase() === userEmailLower)
+      ) || null
     );
-    return match || (isPreviewingUser ? teachers[0] || null : null);
   }, [teachers, user?.uid, userEmailLower, isPreviewingUser]);
 
   const teacherClasses = useMemo(() => {
@@ -2763,22 +2845,23 @@ export function ProfileModule({
   }, [linkedTeacher, subjects]);
 
   const linkedStudent = useMemo(() => {
-    const match = students.find(
-      (s) =>
-        (user?.uid && s.userUid === user.uid) ||
-        (userEmailLower && (s.email || '').toLowerCase() === userEmailLower)
+    if (isPreviewingUser) return null;
+    return (
+      students.find(
+        (s) =>
+          (user?.uid && s.userUid === user.uid) ||
+          (userEmailLower && (s.email || '').toLowerCase() === userEmailLower)
+      ) || null
     );
-    return match || (isPreviewingUser ? students[0] || null : null);
   }, [students, user?.uid, userEmailLower, isPreviewingUser]);
 
   const linkedChildren = useMemo(() => {
-    const matches = students.filter(
+    if (isPreviewingUser) return [];
+    return students.filter(
       (s) =>
         (user?.uid && s.parentUid === user.uid) ||
         (userEmailLower && (s.parentEmail || '').toLowerCase() === userEmailLower)
     );
-    if (matches.length > 0) return matches;
-    return isPreviewingUser ? students.slice(0, 2) : [];
   }, [students, user?.uid, userEmailLower, isPreviewingUser]);
 
   const mySubmittedReportsCount = useMemo(() => {
@@ -2817,18 +2900,27 @@ export function ProfileModule({
                   <span>
                     {isSuperAdmin
                       ? isOm
-                        ? 'Bulchaa Olaanaa (Super Admin)'
-                        : 'Primary Super Administrator'
+                        ? 'Bulchaa Mana Barumsaa'
+                        : 'School Administrator'
                       : isOm
-                        ? 'Bulchaa Eeyyamame (Co-Admin)'
-                        : 'Authorized Co-Administrator'}
+                        ? 'Bulchaa Eeyyamame'
+                        : 'Authorized Administrator'}
                   </span>
                 </div>
                 <h2 className="text-xl font-bold text-white font-heading truncate mt-0.5">
                   {userProfile?.displayName || 'School Administrator'}
                 </h2>
-                <div className="text-xs text-emerald-100/80 truncate mt-0.5">
-                  {userProfile?.email}
+                <div className="flex items-center gap-2 text-xs text-emerald-100/80 truncate mt-0.5">
+                  <span>{showPrivateContact ? userProfile?.email : maskEmail(userProfile?.email)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowPrivateContact((v) => !v)}
+                    className="p-0.5 text-emerald-200/80 hover:text-white rounded cursor-pointer"
+                    title={showPrivateContact ? (isOm ? 'Dhoksi' : 'Hide private info') : (isOm ? 'Mul’isi' : 'Show private info')}
+                    aria-label={showPrivateContact ? 'Hide private info' : 'Show private info'}
+                  >
+                    {showPrivateContact ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
                 </div>
               </div>
             </div>
@@ -2885,11 +2977,25 @@ export function ProfileModule({
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
           {/* Admin Contact Editor */}
           <div className="lg:col-span-3 bg-white border border-[#dce4e0] rounded-xl p-6 space-y-5">
-            <div>
-              <div className="text-xs font-semibold text-[#0b3936]">{copy.adminProfileLabel}</div>
-              <h3 className="text-base font-bold text-[#0f2422] font-heading mt-0.5">
-                {isOm ? 'Odeeffannoo Quunnamtii Adimiinii' : 'Administrator Contact Details'}
-              </h3>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs font-semibold text-[#0b3936]">{copy.adminProfileLabel}</div>
+                <h3 className="text-base font-bold text-[#0f2422] font-heading mt-0.5">
+                  {isOm ? 'Odeeffannoo Quunnamtii Adimiinii' : 'Administrator Contact Details'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPrivateContact((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#dce4e0] text-xs font-semibold text-[#0b3936] hover:bg-[#f4f9f6] shrink-0 cursor-pointer"
+              >
+                {showPrivateContact ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>
+                  {showPrivateContact
+                    ? isOm ? 'Dhoksi' : 'Hide'
+                    : isOm ? 'Mul’isi / Sirreessi' : 'Show / Edit'}
+                </span>
+              </button>
             </div>
 
             {banner && (
@@ -2916,25 +3022,37 @@ export function ProfileModule({
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   {isOm ? 'Lakkoofsa Bilbilaa' : 'Phone Number'}
                 </label>
-                <input
-                  type="tel"
-                  maxLength={30}
-                  value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg focus:outline-none focus:border-[#0d7c66]"
-                />
+                {showPrivateContact ? (
+                  <input
+                    type="tel"
+                    maxLength={30}
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg focus:outline-none focus:border-[#0d7c66]"
+                  />
+                ) : (
+                  <div className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-[#f6f8f7] text-slate-500 tabular-nums">
+                    {maskPhone(form.phone)}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   {isOm ? 'Teessoo / Waajjira' : 'Office / Address'}
                 </label>
-                <input
-                  type="text"
-                  maxLength={300}
-                  value={form.address}
-                  onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg focus:outline-none focus:border-[#0d7c66]"
-                />
+                {showPrivateContact ? (
+                  <input
+                    type="text"
+                    maxLength={300}
+                    value={form.address}
+                    onChange={(e) => setForm({ ...form, address: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg focus:outline-none focus:border-[#0d7c66]"
+                  />
+                ) : (
+                  <div className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-[#f6f8f7] text-slate-500">
+                    {maskText(form.address)}
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end">
@@ -3025,8 +3143,8 @@ export function ProfileModule({
             </span>
             <span>
               {isOm
-                ? `Akkaawuntiin keessan (${userProfile?.email}) Adimiinii ta’ee tura.`
-                : `Your real account (${userProfile?.email}) remains Administrator.`}
+                ? 'Akkaawuntiin keessan Bulchaa ta’ee eegama.'
+                : 'Your real account remains Administrator.'}
             </span>
           </div>
           <button
@@ -3089,14 +3207,25 @@ export function ProfileModule({
                     : `${roleLabels[effectiveRole]} Account`
                 : userProfile?.displayName || 'Campus Member'}
             </h2>
-            <div className="text-xs text-slate-500 truncate mt-0.5">
-              {isPreviewingUser
-                ? effectiveRole === 'teacher' && linkedTeacher
-                  ? linkedTeacher.email
-                  : effectiveRole === 'student' && linkedStudent?.email
-                    ? linkedStudent.email
-                    : `${effectiveRole}.member@gefersa.edu`
-                : userProfile?.email}
+            <div className="flex items-center gap-2 text-xs text-slate-500 truncate mt-0.5">
+              <span>
+                {isPreviewingUser
+                  ? `${effectiveRole}.preview@gefersa.edu`
+                  : showPrivateContact
+                    ? userProfile?.email
+                    : maskEmail(userProfile?.email)}
+              </span>
+              {!isPreviewingUser && (
+                <button
+                  type="button"
+                  onClick={() => setShowPrivateContact((v) => !v)}
+                  className="p-0.5 text-slate-400 hover:text-[#0b3936] rounded cursor-pointer"
+                  title={showPrivateContact ? (isOm ? 'Dhoksi' : 'Hide private info') : (isOm ? 'Mul’isi' : 'Show private info')}
+                  aria-label={showPrivateContact ? 'Hide private info' : 'Show private info'}
+                >
+                  {showPrivateContact ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -3283,11 +3412,27 @@ export function ProfileModule({
         {/* User Personal Contact Settings & Security */}
         <div className="lg:col-span-3 space-y-5">
           <div className="bg-white border border-[#dce4e0] rounded-xl p-6 space-y-5">
-            <div>
-              <div className="text-xs font-semibold text-[#0d7c66]">{copy.userProfileLabel}</div>
-              <h3 className="text-base font-bold text-[#0f2422] font-heading mt-0.5">
-                {isOm ? 'Odeeffannoo Dhuunfaa Koo' : 'Personal Contact Information'}
-              </h3>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs font-semibold text-[#0d7c66]">{copy.userProfileLabel}</div>
+                <h3 className="text-base font-bold text-[#0f2422] font-heading mt-0.5">
+                  {isOm ? 'Odeeffannoo Dhuunfaa Koo' : 'Personal Contact Information'}
+                </h3>
+              </div>
+              {!isPreviewingUser && (
+                <button
+                  type="button"
+                  onClick={() => setShowPrivateContact((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#dce4e0] text-xs font-semibold text-[#0b3936] hover:bg-[#f4f9f6] shrink-0 cursor-pointer"
+                >
+                  {showPrivateContact ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  <span>
+                    {showPrivateContact
+                      ? isOm ? 'Dhoksi' : 'Hide'
+                      : isOm ? 'Mul’isi / Sirreessi' : 'Show / Edit'}
+                  </span>
+                </button>
+              )}
             </div>
 
             {banner && (
@@ -3315,27 +3460,37 @@ export function ProfileModule({
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   {isOm ? 'Lakkoofsa Bilbilaa' : 'Phone Number'}
                 </label>
-                <input
-                  type="tel"
-                  disabled={isPreviewingUser}
-                  maxLength={30}
-                  value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg disabled:bg-slate-50 disabled:text-slate-500"
-                />
+                {showPrivateContact && !isPreviewingUser ? (
+                  <input
+                    type="tel"
+                    maxLength={30}
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
+                  />
+                ) : (
+                  <div className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-slate-50 text-slate-500 tabular-nums">
+                    {isPreviewingUser ? '••••••' : maskPhone(form.phone)}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   {isOm ? 'Teessoo' : 'Address'}
                 </label>
-                <input
-                  type="text"
-                  disabled={isPreviewingUser}
-                  maxLength={300}
-                  value={form.address}
-                  onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg disabled:bg-slate-50 disabled:text-slate-500"
-                />
+                {showPrivateContact && !isPreviewingUser ? (
+                  <input
+                    type="text"
+                    maxLength={300}
+                    value={form.address}
+                    onChange={(e) => setForm({ ...form, address: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
+                  />
+                ) : (
+                  <div className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-slate-50 text-slate-500">
+                    {isPreviewingUser ? '••••••••••' : maskText(form.address)}
+                  </div>
+                )}
               </div>
 
               {!isPreviewingUser ? (

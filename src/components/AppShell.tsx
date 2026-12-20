@@ -558,7 +558,7 @@ export function AppShell({
                 isAdminPortal ? 'text-emerald-200/75' : 'text-slate-500'
               }`}
             >
-              {userProfile?.email}
+              {roleLabels[effectiveRole]}
             </div>
           </button>
           <button

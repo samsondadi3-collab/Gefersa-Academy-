@@ -18,6 +18,13 @@ import {
 import { BrandLogo } from '../BrandLogo';
 import { ExamAdmitCardModal } from './ExamAdmitCardModal';
 import { ExamSchedulePanel } from './ExamSchedulePanel';
+import {
+  buildMarkLockKey,
+  logMarkAuditEvent,
+  MARK_LOCK_PREFIX,
+  MarkAuditLogPanel,
+  MarkLockBar,
+} from './MarkLockPanel';
 
 export function ClassesModule({ globalSearch }: { globalSearch: string }) {
   const { user, userProfile, effectiveRole } = useAuth();
@@ -1188,7 +1195,7 @@ export function ExamsModule({ globalSearch }: { globalSearch: string }) {
 
 export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection) => void }) {
   const { user, userProfile, effectiveRole, settings } = useAuth();
-  const { classes, exams, subjects, students, marks, teacherSubmissions } = useSchoolData();
+  const { classes, exams, subjects, students, marks, teacherSubmissions, documents } = useSchoolData();
   const canEdit = effectiveRole === 'admin' || effectiveRole === 'teacher';
   const isAdminRole = effectiveRole === 'admin';
   const gradeScale = useMemo(() => parseGradingScale(settings?.gradingScaleJson), [settings?.gradingScaleJson]);
@@ -1283,10 +1290,26 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
     setSaveBanner(null);
   }, [classStudents, marks, selectedClassId, selectedExamId, selectedSubjectId]);
 
+  const lockKey =
+    selectedClassId && selectedExamId && selectedSubjectId
+      ? buildMarkLockKey(selectedClassId, selectedExamId, selectedSubjectId)
+      : '';
+  const activeLockDoc = useMemo(
+    () => (lockKey ? documents.find((d) => d.title === `${MARK_LOCK_PREFIX}${lockKey}`) : undefined),
+    [documents, lockKey]
+  );
+  const isMarksLocked = Boolean(activeLockDoc);
+  const isLockedForCurrentUser = isMarksLocked && !isAdminRole;
+
   const handleSaveMarks = async (e: React.FormEvent) => {
     e.preventDefault();
     setValidationError(null);
     setSaveBanner(null);
+
+    if (isLockedForCurrentUser) {
+      setValidationError('These marks are locked by Admin and cannot be edited.');
+      return;
+    }
 
     if (!selectedClassId || !selectedExamId || !selectedSubjectId) {
       setValidationError('Please select a class, exam, and subject.');
@@ -1360,6 +1383,22 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
         }
       }
       await batch.commit();
+      if (user) {
+        const clsObj = classes.find((c) => c.id === selectedClassId);
+        const exObj = classExams.find((ex) => ex.id === selectedExamId);
+        const subObj = examSubjects.find((s) => s.id === selectedSubjectId);
+        await logMarkAuditEvent({
+          actorUid: user.uid,
+          actorName: userProfile?.displayName || (isAdminRole ? 'Admin' : 'Teacher'),
+          actorRole: effectiveRole,
+          classId: selectedClassId,
+          className: clsObj?.name || selectedClassId,
+          examName: exObj?.name || selectedExamId,
+          subjectName: subObj?.name || selectedSubjectId,
+          action: isMarksLocked && isAdminRole ? 'OVERRIDE' : 'SAVE',
+          count: entriesToWrite.length,
+        });
+      }
       setSaveBanner(`Saved ${entriesToWrite.length} mark records cleanly.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'marks/batch');
@@ -1493,6 +1532,17 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
             </div>
           </div>
 
+          <MarkLockBar
+            classId={selectedClassId}
+            className={classes.find((c) => c.id === selectedClassId)?.name || selectedClassId}
+            examId={selectedExamId}
+            examName={classExams.find((ex) => ex.id === selectedExamId)?.name || selectedExamId}
+            subjectId={selectedSubjectId}
+            subjectName={examSubjects.find((s) => s.id === selectedSubjectId)?.name || selectedSubjectId}
+            isLocked={isMarksLocked}
+            lockDocId={activeLockDoc?.id}
+          />
+
           {validationError && (
             <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
               {validationError}
@@ -1539,6 +1589,7 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
                             <input
                               type="text"
                               maxLength={10}
+                              disabled={isLockedForCurrentUser}
                               value={entry.score}
                               onChange={(e) =>
                                 setDraftScores((prev) => ({
@@ -1547,7 +1598,7 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
                                 }))
                               }
                               placeholder={`0–${maxScore} / AB`}
-                              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums"
+                              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums disabled:bg-slate-50 disabled:text-slate-400"
                             />
                           </td>
                           <td className="py-2.5 px-4 font-semibold text-slate-800">{liveGrade}</td>
@@ -1555,6 +1606,7 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
                             <input
                               type="text"
                               maxLength={300}
+                              disabled={isLockedForCurrentUser}
                               value={entry.remarks}
                               onChange={(e) =>
                                 setDraftScores((prev) => ({
@@ -1563,7 +1615,7 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
                                 }))
                               }
                               placeholder="Optional teacher remarks"
-                              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg"
+                              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg disabled:bg-slate-50 disabled:text-slate-400"
                             />
                           </td>
                         </tr>
@@ -1588,10 +1640,10 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="submit"
-                  disabled={saving || classStudents.length === 0}
+                  disabled={saving || isLockedForCurrentUser || classStudents.length === 0}
                   className="px-5 py-2.5 bg-[#0d7c66] text-white text-sm font-semibold rounded-xl hover:bg-[#0a6351] disabled:opacity-50 whitespace-nowrap"
                 >
-                  {saving ? 'Saving Marks...' : 'Save Subject Marks'}
+                  {saving ? 'Saving Marks...' : isLockedForCurrentUser ? 'Locked by Admin' : 'Save Subject Marks'}
                 </button>
                 <button
                   type="button"
@@ -1757,6 +1809,8 @@ export function MarksModule({ onNavigate }: { onNavigate?: (section: NavSection)
           </div>
         </section>
       )}
+
+      {canEdit && <MarkAuditLogPanel />}
 
       {/* Report Card & Printable Marksheet */}
       <section className="bg-white border border-slate-200 rounded-xl p-6 print-reset">

@@ -8,9 +8,9 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Health check document for startup connectivity verification
+    // Health check document for startup connectivity verification (requires authentication)
     match /test/connection {
-      allow get: if true;
+      allow get: if isSignedIn();
     }
 
     // -------------------------------------------------------------------------
@@ -44,32 +44,49 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.token.email == 'samsondadi3@gmail.com';
     }
 
+    function hasRoleClaim(expectedRole) {
+      return isVerifiedUser() &&
+        ('role' in request.auth.token) &&
+        request.auth.token.role == expectedRole;
+    }
+
     function isAdmin() {
       return isBootstrappedAdmin() || (
-        isVerifiedUser() &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        isVerifiedUser() && (
+          hasRoleClaim('admin') ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        )
       );
     }
 
     function isTeacher() {
-      return isVerifiedUser() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher' &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+      return isVerifiedUser() && (
+        hasRoleClaim('teacher') || (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher' &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+        )
+      );
     }
 
     function isFinance() {
-      return isVerifiedUser() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'finance' &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+      return isVerifiedUser() && (
+        hasRoleClaim('finance') || (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'finance' &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+        )
+      );
     }
 
     function isParent() {
-      return isVerifiedUser() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'parent' &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+      return isVerifiedUser() && (
+        hasRoleClaim('parent') || (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'parent' &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+        )
+      );
     }
 
     function isStaff() {
@@ -78,9 +95,46 @@ service cloud.firestore {
 
     function isActiveUser() {
       return isAdmin() || (
-        isVerifiedUser() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+        isVerifiedUser() && (
+          hasRoleClaim('teacher') ||
+          hasRoleClaim('finance') ||
+          hasRoleClaim('parent') ||
+          hasRoleClaim('student') || (
+            exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+          )
+        )
+      );
+    }
+
+    function isTeacherAssignedToClass(classId) {
+      return isAdmin() || (
+        isTeacher() &&
+        isValidId(classId) &&
+        exists(/databases/$(database)/documents/classes/$(classId)) && (
+          !('teacherId' in get(/databases/$(database)/documents/classes/$(classId)).data) ||
+          get(/databases/$(database)/documents/classes/$(classId)).data.teacherId == '' ||
+          get(/databases/$(database)/documents/classes/$(classId)).data.teacherId == request.auth.uid
+        )
+      );
+    }
+
+    function isLinkedStudentDoc(studentId) {
+      return isActiveUser() &&
+        isValidId(studentId) &&
+        exists(/databases/$(database)/documents/students/$(studentId)) && (
+          get(/databases/$(database)/documents/students/$(studentId)).data.parentUid == request.auth.uid ||
+          get(/databases/$(database)/documents/students/$(studentId)).data.userUid == request.auth.uid ||
+          (('studentId' in request.auth.token) && request.auth.token.studentId == studentId)
+        );
+    }
+
+    function isLinkedStudentRecord(data) {
+      return isActiveUser() && (
+        (('userUid' in data) && data.userUid == request.auth.uid) ||
+        (('studentUserUid' in data) && data.studentUserUid == request.auth.uid) ||
+        (('parentUid' in data) && data.parentUid == request.auth.uid) ||
+        (('studentId' in data) && ('studentId' in request.auth.token) && request.auth.token.studentId == data.studentId)
       );
     }
 
@@ -649,6 +703,98 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidPayrollRecord(data) {
+      return data.keys().hasAll(['staffName', 'periodLabel', 'basicSalary', 'taxAmount', 'employeePension', 'employerPension', 'netPay', 'recordedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'staffId', 'staffName', 'roleTitle', 'periodLabel', 'txDate',
+          'basicSalary', 'allowance', 'taxableAllowance', 'taxAmount',
+          'employeePension', 'employerPension', 'deductions', 'netPay',
+          'referenceNo', 'notes', 'recordedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidOptString(data, 'staffId', 128) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 140 &&
+        isValidOptString(data, 'roleTitle', 80) &&
+        data.periodLabel is string && data.periodLabel.size() >= 1 && data.periodLabel.size() <= 60 &&
+        isValidOptString(data, 'txDate', 30) &&
+        data.basicSalary is number && data.basicSalary >= 0 && data.basicSalary <= 10000000 &&
+        isValidOptNumber(data, 'allowance', 0, 10000000) &&
+        (!('taxableAllowance' in data) || data.taxableAllowance is bool) &&
+        data.taxAmount is number && data.taxAmount >= 0 && data.taxAmount <= 10000000 &&
+        data.employeePension is number && data.employeePension >= 0 && data.employeePension <= 10000000 &&
+        data.employerPension is number && data.employerPension >= 0 && data.employerPension <= 10000000 &&
+        isValidOptNumber(data, 'deductions', 0, 10000000) &&
+        data.netPay is number && data.netPay >= 0 && data.netPay <= 10000000 &&
+        isValidOptString(data, 'referenceNo', 80) &&
+        isValidOptString(data, 'notes', 300) &&
+        isValidId(data.recordedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaffRecord(data) {
+      return data.keys().hasAll(['fullName', 'roleTitle', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'fullName', 'roleTitle', 'email', 'phone', 'department',
+          'basicSalary', 'status', 'userUid', 'doj', 'createdAt', 'updatedAt'
+        ]) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 140 &&
+        data.roleTitle is string && data.roleTitle.size() >= 1 && data.roleTitle.size() <= 80 &&
+        isValidOptString(data, 'email', 200) &&
+        isValidOptString(data, 'phone', 30) &&
+        isValidOptString(data, 'department', 80) &&
+        isValidOptNumber(data, 'basicSalary', 0, 10000000) &&
+        data.status in ['active', 'inactive'] &&
+        isValidOptString(data, 'userUid', 128) &&
+        isValidOptString(data, 'doj', 30) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBackupSnapshot(data) {
+      return data.keys().hasAll(['label', 'totalRecords', 'schemaVersion', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['label', 'academicYear', 'totalRecords', 'schemaVersion', 'checksum', 'createdBy', 'createdAt']) &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 140 &&
+        isValidOptString(data, 'academicYear', 40) &&
+        data.totalRecords is number && data.totalRecords >= 0 && data.totalRecords <= 1000000 &&
+        data.schemaVersion is string && data.schemaVersion.size() >= 1 && data.schemaVersion.size() <= 20 &&
+        isValidOptString(data, 'checksum', 128) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBackupRestoreRequest(data) {
+      return data.keys().hasAll(['backupId', 'confirmed', 'confirmationPhrase', 'requestedBy', 'createdAt']) &&
+        data.keys().hasOnly(['backupId', 'confirmed', 'confirmationPhrase', 'reason', 'requestedBy', 'createdAt']) &&
+        isValidId(data.backupId) &&
+        data.confirmed == true &&
+        data.confirmationPhrase == 'RESTORE' &&
+        isValidOptString(data, 'reason', 300) &&
+        isValidId(data.requestedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStudentHealthNote(data) {
+      return data.keys().hasAll(['studentId', 'studentName', 'classId', 'emergencyContactName', 'emergencyContactPhone', 'recordedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'classId', 'className',
+          'bloodGroup', 'allergies', 'medicalNotes',
+          'emergencyContactName', 'emergencyContactPhone',
+          'recordedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 180 &&
+        isValidId(data.classId) &&
+        isValidOptString(data, 'className', 80) &&
+        isValidOptString(data, 'bloodGroup', 15) &&
+        isValidOptString(data, 'allergies', 300) &&
+        isValidOptString(data, 'medicalNotes', 600) &&
+        data.emergencyContactName is string && data.emergencyContactName.size() >= 1 && data.emergencyContactName.size() <= 120 &&
+        data.emergencyContactPhone is string && data.emergencyContactPhone.size() >= 5 && data.emergencyContactPhone.size() <= 30 &&
+        isValidId(data.recordedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // Collection Rules
     // -------------------------------------------------------------------------
@@ -809,23 +955,20 @@ service cloud.firestore {
 
     match /marks/{markId} {
       allow get: if isValidId(markId) && (
-        isStaff() ||
-        (isVerifiedUser() && (resource.data.studentUserUid == request.auth.uid || resource.data.parentUid == request.auth.uid))
+        isStaff() || isLinkedStudentRecord(resource.data)
       );
-      allow list: if isStaff() || (
-        isVerifiedUser() &&
-        (resource.data.studentUserUid == request.auth.uid || resource.data.parentUid == request.auth.uid)
-      );
+      allow list: if isStaff() || isLinkedStudentRecord(resource.data);
       allow create: if isValidId(markId) && isValidMarkRecord(incoming()) &&
-        isStaff() &&
+        isTeacherAssignedToClass(incoming().classId) &&
         exists(/databases/$(database)/documents/classes/$(incoming().classId)) &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isValidId(markId) && isValidMarkRecord(incoming()) &&
-        isStaff() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time &&
+        isTeacherAssignedToClass(existing().classId) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'score', 'maxScore', 'grade', 'remarks', 'studentUserUid', 'parentUid', 'updatedAt'
         ]);
-      allow delete: if isValidId(markId) && isStaff();
+      allow delete: if isValidId(markId) && isTeacherAssignedToClass(resource.data.classId);
     }
 
     match /timetable/{slotId} {
@@ -846,19 +989,23 @@ service cloud.firestore {
     match /attendance/{recordId} {
       allow get: if isValidId(recordId) && (
         isAdmin() ||
-        (isStaff() && resource.data.type == 'student') ||
-        (isVerifiedUser() && resource.data.type == 'student')
+        (isTeacher() && resource.data.type == 'student') ||
+        (isActiveUser() && resource.data.type == 'student')
       );
-      allow list: if isAdmin() || (isStaff() && resource.data.type == 'student') || (isVerifiedUser() && resource.data.type == 'student');
+      allow list: if isAdmin() ||
+        (isTeacher() && resource.data.type == 'student') ||
+        (isActiveUser() && resource.data.type == 'student');
       allow create: if isValidId(recordId) && isValidAttendanceRecord(incoming()) &&
-        (isAdmin() || (isStaff() && incoming().type == 'student')) &&
+        (isAdmin() || (incoming().type == 'student' && isTeacherAssignedToClass(incoming().classId))) &&
         incoming().recordedBy == request.auth.uid &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isValidId(recordId) && isValidAttendanceRecord(incoming()) &&
-        (isAdmin() || (isStaff() && existing().type == 'student')) &&
+        (isAdmin() || (existing().type == 'student' && isTeacherAssignedToClass(existing().classId))) &&
         incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['absentIds', 'reasons', 'recordedBy', 'updatedAt']);
-      allow delete: if isValidId(recordId) && (isAdmin() || (isStaff() && resource.data.type == 'student'));
+      allow delete: if isValidId(recordId) && (
+        isAdmin() || (resource.data.type == 'student' && isTeacherAssignedToClass(resource.data.classId))
+      );
     }
 
     match /events/{eventId} {
@@ -934,13 +1081,9 @@ service cloud.firestore {
 
     match /payments/{paymentId} {
       allow get: if isValidId(paymentId) && (
-        isAdmin() || isFinance() ||
-        (isVerifiedUser() && (resource.data.studentUserUid == request.auth.uid || resource.data.parentUid == request.auth.uid))
+        isAdmin() || isFinance() || isLinkedStudentRecord(resource.data)
       );
-      allow list: if isAdmin() || isFinance() || (
-        isVerifiedUser() &&
-        (resource.data.studentUserUid == request.auth.uid || resource.data.parentUid == request.auth.uid)
-      );
+      allow list: if isAdmin() || isFinance() || isLinkedStudentRecord(resource.data);
       allow create: if isValidId(paymentId) && isValidFeePayment(incoming()) &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time &&
         (
@@ -954,7 +1097,7 @@ service cloud.firestore {
             incoming().submittedByUid == request.auth.uid &&
             incoming().status == 'pending_verification' &&
             (incoming().studentUserUid == request.auth.uid || incoming().parentUid == request.auth.uid) &&
-            exists(/databases/$(database)/documents/students/$(incoming().studentId))
+            isLinkedStudentDoc(incoming().studentId)
           )
         );
       allow update: if isValidId(paymentId) && isValidFeePayment(incoming()) &&
@@ -1181,7 +1324,7 @@ service cloud.firestore {
             isActiveUser() &&
             incoming().applicantUid == request.auth.uid &&
             incoming().status == 'pending' &&
-            exists(/databases/$(database)/documents/students/$(incoming().studentId))
+            isLinkedStudentDoc(incoming().studentId)
           )
         );
       allow update: if isValidId(cardId) && isValidStudentIdCardRequest(incoming()) &&
@@ -1214,6 +1357,98 @@ service cloud.firestore {
         isAdmin() ||
         (isActiveUser() && existing().applicantUid == request.auth.uid && existing().status == 'pending')
       );
+    }
+
+    // Strict Admin & Finance-only collections for Payroll, Payslips, Staff, Backups & Restore
+    match /payroll/{payrollId} {
+      allow get: if isValidId(payrollId) && (isAdmin() || isFinance());
+      allow list: if isAdmin() || isFinance();
+      allow create: if isValidId(payrollId) && isValidPayrollRecord(incoming()) &&
+        (isAdmin() || isFinance()) &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(payrollId) && isValidPayrollRecord(incoming()) &&
+        (isAdmin() || isFinance()) &&
+        incoming().recordedBy == existing().recordedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'staffName', 'roleTitle', 'periodLabel', 'txDate', 'basicSalary',
+          'allowance', 'taxableAllowance', 'taxAmount', 'employeePension',
+          'employerPension', 'deductions', 'netPay', 'referenceNo', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(payrollId) && (isAdmin() || isFinance());
+    }
+
+    match /payslips/{payslipId} {
+      allow get: if isValidId(payslipId) && (isAdmin() || isFinance());
+      allow list: if isAdmin() || isFinance();
+      allow create: if isValidId(payslipId) && isValidPayrollRecord(incoming()) &&
+        (isAdmin() || isFinance()) &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(payslipId) && (isAdmin() || isFinance());
+    }
+
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && (isAdmin() || isFinance());
+      allow list: if isAdmin() || isFinance();
+      allow create: if isValidId(staffId) && isValidStaffRecord(incoming()) &&
+        isAdmin() &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(staffId) && isValidStaffRecord(incoming()) &&
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'roleTitle', 'email', 'phone', 'department',
+          'basicSalary', 'status', 'userUid', 'doj', 'updatedAt'
+        ]);
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
+    match /backups/{backupId} {
+      allow get: if isValidId(backupId) && (isAdmin() || isFinance());
+      allow list: if isAdmin() || isFinance();
+      allow create: if isValidId(backupId) && isValidBackupSnapshot(incoming()) &&
+        (isAdmin() || isFinance()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(backupId) && isAdmin();
+    }
+
+    match /backup_restores/{restoreId} {
+      allow get: if isValidId(restoreId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(restoreId) && isValidBackupRestoreRequest(incoming()) &&
+        isAdmin() &&
+        incoming().requestedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Strict Admin & Teacher-only private health & emergency contact records
+    match /student_health_notes/{noteId} {
+      allow get: if isValidId(noteId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(noteId) && isValidStudentHealthNote(incoming()) &&
+        isStaff() &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(noteId) && isValidStudentHealthNote(incoming()) &&
+        isStaff() &&
+        incoming().studentId == existing().studentId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'classId', 'className', 'bloodGroup', 'allergies', 'medicalNotes',
+          'emergencyContactName', 'emergencyContactPhone', 'recordedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(noteId) && isAdmin();
     }
   }
 }

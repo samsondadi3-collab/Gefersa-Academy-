@@ -2200,7 +2200,11 @@ export function DocumentsModule({
   const filteredDocs = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
     return documents.filter((d) => {
-      if (['[LIB] ', '[INV] ', '[EXS] ', '[BEH] ', '[HMK] '].some((p) => d.title.startsWith(p))) {
+      if (
+        ['[LIB] ', '[INV] ', '[EXS] ', '[BEH] ', '[HMK] ', '[MLK] ', '[AUD] ', '[PTM] '].some((p) =>
+          d.title.startsWith(p)
+        )
+      ) {
         return false;
       }
       if (gradeFilter !== 'all') {

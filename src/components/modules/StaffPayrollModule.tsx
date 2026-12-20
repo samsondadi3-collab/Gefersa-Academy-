@@ -18,15 +18,16 @@ import { LOGO_ASSET_PATH } from '../../types/school';
 const PAYROLL_CATEGORY = 'Staff Salaries & Payroll';
 const PAYROLL_PREFIX = '[PAY] ';
 
-// Ethiopian monthly employment income tax progressive brackets (ETB)
-function computeEthiopianIncomeTax(taxableGross: number): number {
-  if (taxableGross <= 600) return 0;
-  if (taxableGross <= 1650) return taxableGross * 0.1 - 60;
-  if (taxableGross <= 3200) return taxableGross * 0.15 - 142.5;
-  if (taxableGross <= 5250) return taxableGross * 0.2 - 302.5;
-  if (taxableGross <= 7800) return taxableGross * 0.25 - 565;
-  if (taxableGross <= 10900) return taxableGross * 0.3 - 955;
-  return taxableGross * 0.35 - 1500;
+// Ethiopian Income Tax (Amendment) Proclamation No. 1395/2025 monthly brackets (ETB)
+// 0–2,000 (0%), 2,001–4,000 (15% - 300), 4,001–7,000 (20% - 500),
+// 7,001–10,000 (25% - 850), 10,001–14,000 (30% - 1,350), Over 14,000 (35% - 2,050)
+function computeEthiopianIncomeTax(taxableIncome: number): number {
+  if (taxableIncome <= 2000) return 0;
+  if (taxableIncome <= 4000) return taxableIncome * 0.15 - 300;
+  if (taxableIncome <= 7000) return taxableIncome * 0.2 - 500;
+  if (taxableIncome <= 10000) return taxableIncome * 0.25 - 850;
+  if (taxableIncome <= 14000) return taxableIncome * 0.3 - 1350;
+  return taxableIncome * 0.35 - 2050;
 }
 
 interface PayrollMeta {
@@ -35,8 +36,11 @@ interface PayrollMeta {
   monthLabel: string;
   basicSalary: number;
   allowance: number;
+  taxableAllowance?: boolean;
   tax: number;
   pensionEmp: number;
+  pensionEmployer?: number;
+  netBeforeLoans?: number;
   deductions: number;
   netPay: number;
   txDate: string;
@@ -76,6 +80,7 @@ export function StaffPayrollModule() {
     ethiopianYear: String(currentEth.year),
     basicSalary: '10000',
     allowance: '0',
+    taxableAllowance: true,
     autoTax: true,
     customTax: '0',
     customPension: '0',
@@ -111,8 +116,11 @@ export function StaffPayrollModule() {
           ethiopianMonth: tx.ethiopianMonth || '',
           basicSalary: basic,
           allowance,
+          taxableAllowance: meta.taxableAllowance !== false,
           tax,
           pensionEmp,
+          pensionEmployer: Math.round(basic * 0.11),
+          netBeforeLoans: Math.max(0, basic + allowance - tax - pensionEmp),
           deductions,
           netPay,
           txDate: tx.txDate,
@@ -126,13 +134,33 @@ export function StaffPayrollModule() {
   const calcPreview = useMemo(() => {
     const basic = Math.max(0, Number(form.basicSalary) || 0);
     const allowance = Math.max(0, Number(form.allowance) || 0);
-    const deductions = Math.max(0, Number(form.deductions) || 0);
+    const loansAndAdvances = Math.max(0, Number(form.deductions) || 0);
     const gross = basic + allowance;
-    const tax = form.autoTax ? Math.round(computeEthiopianIncomeTax(basic)) : Math.max(0, Number(form.customTax) || 0);
-    const pensionEmp = form.autoTax ? Math.round(basic * 0.07) : Math.max(0, Number(form.customPension) || 0);
+    // Proclamation No. 1395/2025: PAYE is computed on taxable income BEFORE employee pension deduction
+    const taxableIncome = form.taxableAllowance ? basic + allowance : basic;
+    const tax = form.autoTax
+      ? Math.round(computeEthiopianIncomeTax(taxableIncome))
+      : Math.max(0, Number(form.customTax) || 0);
+    // Pension (7% employee / 11% employer) is strictly on basic salary, NOT allowances
+    const pensionEmp = form.autoTax
+      ? Math.round(basic * 0.07)
+      : Math.max(0, Number(form.customPension) || 0);
     const pensionEmployer = Math.round(basic * 0.11);
-    const netPay = Math.max(0, gross - tax - pensionEmp - deductions);
-    return { basic, allowance, gross, tax, pensionEmp, pensionEmployer, deductions, netPay };
+    const netBeforeLoans = Math.max(0, gross - tax - pensionEmp);
+    // Advances/loans are deducted AFTER net pay
+    const netPay = Math.max(0, netBeforeLoans - loansAndAdvances);
+    return {
+      basic,
+      allowance,
+      gross,
+      taxableIncome,
+      tax,
+      pensionEmp,
+      pensionEmployer,
+      netBeforeLoans,
+      deductions: loansAndAdvances,
+      netPay,
+    };
   }, [form]);
 
   const totals = useMemo(() => {
@@ -141,8 +169,9 @@ export function StaffPayrollModule() {
         net: acc.net + r.netPay,
         tax: acc.tax + r.tax,
         pension: acc.pension + r.pensionEmp,
+        pensionEmployer: acc.pensionEmployer + (r.pensionEmployer || 0),
       }),
-      { net: 0, tax: 0, pension: 0 }
+      { net: 0, tax: 0, pension: 0, pensionEmployer: 0 }
     );
   }, [payrollRecords]);
 
@@ -163,17 +192,33 @@ export function StaffPayrollModule() {
         n: calcPreview.netPay,
         m: monthLabel,
       };
-      // Store full clean JSON respecting Firestore 300-char notes limit
-      const notesJson = JSON.stringify({
-        roleTitle: compactMeta.r,
+      // Store valid JSON strictly within Firestore's 300-char notes limit
+      const baseMeta = {
+        roleTitle: compactMeta.r.slice(0, 24),
         basicSalary: compactMeta.b,
         allowance: compactMeta.a,
+        taxableAllowance: form.taxableAllowance,
         tax: compactMeta.t,
         pensionEmp: compactMeta.p,
+        pensionEmployer: calcPreview.pensionEmployer,
         deductions: compactMeta.d,
         netPay: compactMeta.n,
-        monthLabel: compactMeta.m,
-      }).slice(0, 300);
+        monthLabel: compactMeta.m.slice(0, 20),
+      };
+      let notesJson = JSON.stringify(baseMeta);
+      if (notesJson.length > 300) {
+        notesJson = JSON.stringify({
+          roleTitle: baseMeta.roleTitle.slice(0, 12),
+          basicSalary: baseMeta.basicSalary,
+          allowance: baseMeta.allowance,
+          taxableAllowance: baseMeta.taxableAllowance,
+          tax: baseMeta.tax,
+          pensionEmp: baseMeta.pensionEmp,
+          deductions: baseMeta.deductions,
+          netPay: baseMeta.netPay,
+          monthLabel: baseMeta.monthLabel.slice(0, 16),
+        });
+      }
 
       await setDoc(doc(db, 'finance_transactions', generateDocId('pay')), {
         type: 'expense',
@@ -220,21 +265,45 @@ export function StaffPayrollModule() {
     downloadExcelWorkbook({
       filename: `Gefersa_Payroll_${new Date().toISOString().slice(0, 10)}.xls`,
       sheetName: 'Staff Payroll',
-      title: `${schoolName} — Staff Payroll Sheet`,
-      headers: ['Staff Name', 'Role', 'Month', 'Basic Salary', 'Allowance', 'Income Tax', 'Pension (7%)', 'Deductions', 'Net Pay (ETB)', 'Date', 'Ref No'],
-      rows: payrollRecords.map((r) => [
-        r.staffName,
-        r.roleTitle,
-        r.monthLabel,
-        r.basicSalary,
-        r.allowance,
-        r.tax,
-        r.pensionEmp,
-        r.deductions,
-        r.netPay,
-        r.txDate,
-        r.referenceNo,
-      ]),
+      title: `${schoolName} — Staff Payroll Sheet (Proc. No. 1395/2025)`,
+      headers: [
+        'Staff Name',
+        'Role',
+        'Month',
+        'Basic Salary',
+        'Allowance',
+        'PAYE Tax (1395/2025)',
+        'Emp. Pension (7% Basic)',
+        'Net Before Loans',
+        'Advances / Loans',
+        'Take-Home Pay (ETB)',
+        'Employer Pension (11% Basic)',
+        'Total Pension (18%)',
+        'Total School Cost (ETB)',
+        'Date',
+        'Ref No',
+      ],
+      rows: payrollRecords.map((r) => {
+        const employerPen = r.pensionEmployer ?? Math.round(r.basicSalary * 0.11);
+        const netBeforeLoans = r.netBeforeLoans ?? Math.max(0, r.basicSalary + r.allowance - r.tax - r.pensionEmp);
+        return [
+          r.staffName,
+          r.roleTitle,
+          r.monthLabel,
+          r.basicSalary,
+          r.allowance,
+          r.tax,
+          r.pensionEmp,
+          netBeforeLoans,
+          r.deductions,
+          r.netPay,
+          employerPen,
+          r.pensionEmp + employerPen,
+          r.basicSalary + r.allowance + employerPen,
+          r.txDate,
+          r.referenceNo,
+        ];
+      }),
     });
   };
 
@@ -265,24 +334,26 @@ export function StaffPayrollModule() {
         </div>
         <div className="bg-white border border-[#e2e8e5] rounded-xl p-4">
           <div className="text-[11px] font-semibold uppercase text-slate-500">
-            {language === 'om' ? 'Gibira Galii (Income Tax)' : 'Income Tax Withheld'}
+            {language === 'om' ? 'Gibira Galii (1395/2025)' : 'PAYE Tax (Proc. 1395/2025)'}
           </div>
           <div className="text-2xl font-bold text-amber-800 tabular-nums mt-1">
             {totals.tax.toLocaleString()} ETB
           </div>
           <div className="text-xs text-slate-500 mt-0.5">
-            {language === 'om' ? 'Gabaasa galii mootummaaf' : 'Ethiopian progressive brackets'}
+            {language === 'om' ? '0–2k: 0% · >14k: 35%' : '0–2k (0%) to >14k (35%)'}
           </div>
         </div>
         <div className="bg-white border border-[#e2e8e5] rounded-xl p-4">
           <div className="text-[11px] font-semibold uppercase text-slate-500">
-            {language === 'om' ? 'Penishinii Hojjetaa (7%)' : 'Employee Pension (7%)'}
+            {language === 'om' ? 'Soorama Waliigalaa (18%)' : 'Total Pension (18%)'}
           </div>
           <div className="text-2xl font-bold text-[#0d7c66] tabular-nums mt-1">
-            {totals.pension.toLocaleString()} ETB
+            {(totals.pension + totals.pensionEmployer).toLocaleString()} ETB
           </div>
-          <div className="text-xs text-slate-500 mt-0.5">
-            {language === 'om' ? 'Baasii Faayinaansii waliin wal-qabsiifama' : 'Auto-synced with Finance Expenses'}
+          <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
+            {language === 'om'
+              ? `Hojjetaa 7%: ${totals.pension.toLocaleString()} · M/B 11%: ${totals.pensionEmployer.toLocaleString()}`
+              : `Emp 7%: ${totals.pension.toLocaleString()} · School 11%: ${totals.pensionEmployer.toLocaleString()}`}
           </div>
         </div>
       </div>
@@ -347,15 +418,16 @@ export function StaffPayrollModule() {
                 <th className="py-3 px-4">{language === 'om' ? 'Ji’a' : 'Month'}</th>
                 <th className="py-3 px-4 text-right">{language === 'om' ? 'Bu’uuraa' : 'Basic'}</th>
                 <th className="py-3 px-4 text-right">{language === 'om' ? 'Durgoo' : 'Allow.'}</th>
-                <th className="py-3 px-4 text-right">{language === 'om' ? 'Gibira/Pen.' : 'Tax + Pen.'}</th>
-                <th className="py-3 px-4 text-right">{language === 'om' ? 'Net Pay' : 'Net Pay'}</th>
+                <th className="py-3 px-4 text-right">{language === 'om' ? 'PAYE + 7% + Liq.' : 'PAYE + 7% + Loan'}</th>
+                <th className="py-3 px-4 text-right">{language === 'om' ? 'M/B 11%' : 'School 11%'}</th>
+                <th className="py-3 px-4 text-right">{language === 'om' ? 'Net Pay' : 'Take-Home'}</th>
                 <th className="py-3 px-4 text-right no-print">{language === 'om' ? 'Gocha' : 'Actions'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {payrollRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-500 text-xs">
+                  <td colSpan={8} className="py-10 text-center text-slate-500 text-xs">
                     {language === 'om'
                       ? 'Mindaan kanaan dura galmaa’e hin jiru.'
                       : 'No staff payroll records logged yet.'}
@@ -375,6 +447,9 @@ export function StaffPayrollModule() {
                     </td>
                     <td className="py-3 px-4 text-right tabular-nums text-rose-600 text-xs">
                       -{(r.tax + r.pensionEmp + r.deductions).toLocaleString()}
+                    </td>
+                    <td className="py-3 px-4 text-right tabular-nums text-[#0b5546] text-xs font-medium">
+                      {(r.pensionEmployer ?? Math.round(r.basicSalary * 0.11)).toLocaleString()}
                     </td>
                     <td className="py-3 px-4 text-right tabular-nums font-bold text-[#0b3936]">
                       {r.netPay.toLocaleString()} ETB
@@ -526,7 +601,7 @@ export function StaffPayrollModule() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {language === 'om' ? 'Hir’ina Biroo' : 'Deductions'}
+                    {language === 'om' ? 'Liqii / Advance (ETB)' : 'Advances / Loans'}
                   </label>
                   <input
                     type="number"
@@ -537,22 +612,35 @@ export function StaffPayrollModule() {
                   />
                 </div>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.autoTax}
-                  onChange={(e) => setForm({ ...form, autoTax: e.target.checked })}
-                  className="accent-[#0d7c66]"
-                />
-                {language === 'om'
-                  ? 'Gibira galii fi Penishinii (7%) Itoophiyaa ofumaan shallagi'
-                  : 'Auto-calculate Ethiopian Income Tax & 7% Pension'}
-              </label>
+              <div className="flex flex-col gap-1.5">
+                <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.taxableAllowance}
+                    onChange={(e) => setForm({ ...form, taxableAllowance: e.target.checked })}
+                    className="accent-[#0d7c66]"
+                  />
+                  {language === 'om'
+                    ? 'Durgoon gibiraaf (PAYE) galii keessatti haa lakkaa’amu (Sooramni garuu Bu’uuraa qofa irratti)'
+                    : 'Include allowance in taxable PAYE income (Pension always on basic salary only)'}
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.autoTax}
+                    onChange={(e) => setForm({ ...form, autoTax: e.target.checked })}
+                    className="accent-[#0d7c66]"
+                  />
+                  {language === 'om'
+                    ? 'PAYE (Labsii 1395/2025) fi Soorama 7% / 11% ofumaan shallagi'
+                    : 'Auto-calculate PAYE (Proc. No. 1395/2025) & 7%/11% Pension'}
+                </label>
+              </div>
 
               {!form.autoTax && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Tax (ETB)</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">PAYE Tax (ETB)</label>
                     <input
                       type="number"
                       min={0}
@@ -562,7 +650,7 @@ export function StaffPayrollModule() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Pension (ETB)</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Emp. Pension 7% (ETB)</label>
                     <input
                       type="number"
                       min={0}
@@ -580,17 +668,42 @@ export function StaffPayrollModule() {
                   <span>{language === 'om' ? 'Gross Pay:' : 'Gross Pay:'}</span>
                   <span className="font-semibold">{calcPreview.gross.toLocaleString()} ETB</span>
                 </div>
+                <div className="flex justify-between tabular-nums text-slate-600 text-[11px]">
+                  <span>{language === 'om' ? 'Galii Gibiraa (Taxable):' : 'Taxable Income (before pension):'}</span>
+                  <span>{calcPreview.taxableIncome.toLocaleString()} ETB</span>
+                </div>
                 <div className="flex justify-between tabular-nums text-rose-700">
-                  <span>{language === 'om' ? 'Gibira / Tax:' : 'Income Tax:'}</span>
+                  <span>{language === 'om' ? 'PAYE (Labsii 1395/2025):' : 'PAYE Tax (Proc. 1395/2025):'}</span>
                   <span>-{calcPreview.tax.toLocaleString()} ETB</span>
                 </div>
                 <div className="flex justify-between tabular-nums text-rose-700">
-                  <span>{language === 'om' ? 'Penishinii (7%):' : 'Employee Pension (7%):'}</span>
+                  <span>{language === 'om' ? 'Soorama Hojjetaa (7% Bu’uuraa):' : 'Employee Pension (7% of Basic, post-PAYE):'}</span>
                   <span>-{calcPreview.pensionEmp.toLocaleString()} ETB</span>
                 </div>
+                <div className="flex justify-between tabular-nums font-semibold text-[#0b3936] border-t border-[#b9ddd2] pt-1">
+                  <span>{language === 'om' ? 'Net Pay (Liqii dura):' : 'Net Pay (before loans):'}</span>
+                  <span>{calcPreview.netBeforeLoans.toLocaleString()} ETB</span>
+                </div>
+                {calcPreview.deductions > 0 && (
+                  <div className="flex justify-between tabular-nums text-rose-700">
+                    <span>{language === 'om' ? 'Liqii / Advance (Net Pay booda):' : 'Advances / Loans (post-net pay):'}</span>
+                    <span>-{calcPreview.deductions.toLocaleString()} ETB</span>
+                  </div>
+                )}
                 <div className="flex justify-between tabular-nums font-bold text-[#0b3936] text-sm border-t border-[#b9ddd2] pt-1">
-                  <span>{language === 'om' ? 'Mindaa Harka Gahu (Net Pay):' : 'Net Pay:'}</span>
+                  <span>{language === 'om' ? 'Mindaa Harka Gahu:' : 'Final Take-Home Pay:'}</span>
                   <span>{calcPreview.netPay.toLocaleString()} ETB</span>
+                </div>
+                <div className="flex justify-between tabular-nums text-[11px] text-[#0b5546] pt-1 border-t border-dashed border-[#b9ddd2]">
+                  <span>
+                    {language === 'om'
+                      ? 'Qooda Mana Barumsaa (11% Bu’uuraa — Baasii M/B):'
+                      : 'Employer Pension (11% of Basic — School Cost):'}
+                  </span>
+                  <span className="font-semibold">
+                    {calcPreview.pensionEmployer.toLocaleString()} ETB ({language === 'om' ? '18% walii gala:' : '18% total:'}{' '}
+                    {(calcPreview.pensionEmp + calcPreview.pensionEmployer).toLocaleString()})
+                  </span>
                 </div>
               </div>
 
@@ -684,22 +797,48 @@ export function StaffPayrollModule() {
                 <span>+{payslipTx.allowance.toLocaleString()} ETB</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100 tabular-nums text-rose-600">
-                <span>{language === 'om' ? 'Gibira Galii' : 'Income Tax'}</span>
+                <span>{language === 'om' ? 'PAYE (Labsii 1395/2025)' : 'PAYE Tax (Proc. 1395/2025)'}</span>
                 <span>-{payslipTx.tax.toLocaleString()} ETB</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100 tabular-nums text-rose-600">
-                <span>{language === 'om' ? 'Penishinii (7%)' : 'Employee Pension (7%)'}</span>
+                <span>{language === 'om' ? 'Soorama Hojjetaa (7% Bu’uuraa)' : 'Employee Pension (7% of Basic, post-PAYE)'}</span>
                 <span>-{payslipTx.pensionEmp.toLocaleString()} ETB</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-100 tabular-nums font-semibold text-slate-700">
+                <span>{language === 'om' ? 'Net Pay (Liqii dura)' : 'Net Pay (before loans)'}</span>
+                <span>
+                  {(
+                    payslipTx.netBeforeLoans ??
+                    Math.max(0, payslipTx.basicSalary + payslipTx.allowance - payslipTx.tax - payslipTx.pensionEmp)
+                  ).toLocaleString()}{' '}
+                  ETB
+                </span>
               </div>
               {payslipTx.deductions > 0 && (
                 <div className="flex justify-between py-1 border-b border-slate-100 tabular-nums text-rose-600">
-                  <span>{language === 'om' ? 'Hir’ina Biroo' : 'Other Deductions'}</span>
+                  <span>{language === 'om' ? 'Liqii / Advance (Net Pay booda)' : 'Advances / Loans (post-net pay)'}</span>
                   <span>-{payslipTx.deductions.toLocaleString()} ETB</span>
                 </div>
               )}
               <div className="flex justify-between p-3 rounded-lg bg-[#e8f5f1] border border-[#b9ddd2] font-extrabold text-[#0b3936] text-base tabular-nums">
-                <span>{language === 'om' ? 'Net Pay' : 'Net Pay'}</span>
+                <span>{language === 'om' ? 'Mindaa Harka Gahu' : 'Take-Home Pay'}</span>
                 <span>{payslipTx.netPay.toLocaleString()} ETB</span>
+              </div>
+              <div className="flex justify-between px-3 py-2 rounded-lg bg-[#f6f8f7] border border-[#dce4e0] text-xs text-slate-600 tabular-nums">
+                <span>
+                  {language === 'om'
+                    ? 'Qooda Soorama Mana Barumsaa (11% Bu’uuraa)'
+                    : 'Employer Pension Contribution (11% of Basic)'}
+                </span>
+                <span className="font-semibold text-[#0b3936]">
+                  {(payslipTx.pensionEmployer ?? Math.round(payslipTx.basicSalary * 0.11)).toLocaleString()} ETB ·{' '}
+                  {language === 'om' ? '18% walii gala:' : 'Total 18%:'}{' '}
+                  {(
+                    payslipTx.pensionEmp +
+                    (payslipTx.pensionEmployer ?? Math.round(payslipTx.basicSalary * 0.11))
+                  ).toLocaleString()}{' '}
+                  ETB
+                </span>
               </div>
             </div>
 

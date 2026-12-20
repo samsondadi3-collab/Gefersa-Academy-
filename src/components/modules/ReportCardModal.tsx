@@ -62,14 +62,54 @@ function getRemark(pct: number, bands: GradeBand[], lang: 'en' | 'om'): string {
 
 export function ReportCardModal({ data, onClose }: ReportCardModalProps) {
   const { language, settings, userProfile } = useAuth();
-  const { attendance } = useSchoolData();
+  const { attendance, documents } = useSchoolData();
   const schoolName = settings?.schoolName || 'Gefersa Academy';
   const defaultYear = settings?.academicYear || '2018 E.C.';
   const bands = useMemo(() => parseGradingScale(settings?.gradingScaleJson), [settings?.gradingScaleJson]);
 
+  const behaviorSummary = useMemo(() => {
+    let merit = 0;
+    let discipline = 0;
+    let count = 0;
+    for (const d of documents) {
+      if (!d.title.startsWith('[BEH] ')) continue;
+      try {
+        const meta = JSON.parse(d.contentBody || '{}') as {
+          studentId?: string;
+          kind?: string;
+          points?: number;
+        };
+        if (meta.studentId !== data.studentId) continue;
+        count += 1;
+        const pts = Number(meta.points) || 0;
+        if (meta.kind === 'discipline' || d.subjectName === 'Discipline') {
+          discipline += pts;
+        } else {
+          merit += pts;
+        }
+      } catch {
+        // ignore malformed record
+      }
+    }
+    const net = merit - discipline;
+    const suggested: 'Excellent' | 'Very Good' | 'Good' | 'Needs Improvement' =
+      count === 0
+        ? 'Very Good'
+        : net >= 10
+          ? 'Excellent'
+          : net >= 3
+            ? 'Very Good'
+            : net >= -2
+              ? 'Good'
+              : 'Needs Improvement';
+    return { merit, discipline, net, count, suggested };
+  }, [documents, data.studentId]);
+
   const [termLabel, setTermLabel] = useState<'Semester 1' | 'Semester 2' | 'Annual Summary'>('Semester 1');
   const [academicYear, setAcademicYear] = useState(defaultYear);
-  const [conduct, setConduct] = useState<'Excellent' | 'Very Good' | 'Good' | 'Needs Improvement'>('Very Good');
+  const [conduct, setConduct] = useState<'Excellent' | 'Very Good' | 'Good' | 'Needs Improvement'>(
+    () => behaviorSummary.suggested
+  );
   const [homeroomTeacher, setHomeroomTeacher] = useState(userProfile?.displayName || '');
   const [directorName, setDirectorName] = useState(
     language === 'om' ? 'Hogganaa Mana Barumsaa' : 'School Director'
@@ -202,6 +242,13 @@ export function ReportCardModal({ data, onClose }: ReportCardModalProps) {
               <option value="Good">{language === 'om' ? 'Gaarii' : 'Good'}</option>
               <option value="Needs Improvement">{language === 'om' ? 'Fooyya’uu Qaba' : 'Needs Improvement'}</option>
             </select>
+            {behaviorSummary.count > 0 && (
+              <div className="text-[10px] text-[#0d7c66] mt-1 tabular-nums">
+                {language === 'om'
+                  ? `Galmee Naamusaa: +${behaviorSummary.merit} / -${behaviorSummary.discipline} (Net ${behaviorSummary.net >= 0 ? '+' : ''}${behaviorSummary.net})`
+                  : `Behavior log: +${behaviorSummary.merit} / -${behaviorSummary.discipline} (Net ${behaviorSummary.net >= 0 ? '+' : ''}${behaviorSummary.net})`}
+              </div>
+            )}
           </div>
           <div>
             <label className="block font-semibold text-slate-600 mb-1">

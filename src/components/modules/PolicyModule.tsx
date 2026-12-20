@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { FileCheck2, Plus, Printer, ShieldCheck, Trash2, X } from 'lucide-react';
+import { BookOpen, FileCheck2, Plus, Printer, ShieldCheck, Trash2, X } from 'lucide-react';
 import { deleteDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db, generateDocId, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { useSchoolData } from '../../context/SchoolDataContext';
 import { VALIDATION_LIMITS } from '../../types/school';
 import { CORE_SCHOOL_POLICIES } from '../PolicyModal';
+import { UserManualPanel } from './UserManualPanel';
 
 export function PolicyModule() {
   const { user, userProfile, effectiveRole, language } = useAuth();
@@ -15,6 +16,7 @@ export function PolicyModule() {
   const isAdminView = effectiveRole === 'admin';
   const canPublish = effectiveRole === 'admin' || effectiveRole === 'teacher';
 
+  const [pageMode, setPageMode] = useState<'policy' | 'manual'>('policy');
   const [filterTopic, setFilterTopic] = useState<
     'all' | 'privacy' | 'academic' | 'finance' | 'conduct'
   >('all');
@@ -78,6 +80,37 @@ export function PolicyModule() {
 
   return (
     <div className="max-w-5xl space-y-6">
+      <div className="inline-flex bg-white border border-[#dce4e0] rounded-xl p-1 gap-1 no-print">
+        <button
+          type="button"
+          onClick={() => setPageMode('policy')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+            pageMode === 'policy'
+              ? 'bg-[#0b3936] text-white'
+              : 'text-slate-600 hover:bg-[#f6f8f7]'
+          }`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          {isOm ? 'Seera & Imaammata' : 'School Policy & Privacy'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setPageMode('manual')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+            pageMode === 'manual'
+              ? 'bg-[#0b3936] text-white'
+              : 'text-slate-600 hover:bg-[#f6f8f7]'
+          }`}
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          {isOm ? 'Qajeelfama Fayyadamaa (Manual)' : 'User & Admin Manual'}
+        </button>
+      </div>
+
+      {pageMode === 'manual' ? (
+        <UserManualPanel />
+      ) : (
+        <>
       {/* Header differentiated by Admin vs Campus User */}
       <section
         className={`rounded-xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border ${
@@ -373,6 +406,8 @@ export function PolicyModule() {
             </form>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Camera, Eye, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Camera, Eye, EyeOff, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   deleteDoc,
   doc,
@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { db, generateDocId, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { compressImageToDataUrl, isSafeImageDataUrl } from '../../lib/imageUtils';
+import { maskEmail, maskPhone } from '../../lib/privacyUtils';
 import { useAuth } from '../../context/AuthContext';
 import { useSchoolData } from '../../context/SchoolDataContext';
 import { VALIDATION_LIMITS, type Teacher } from '../../types/school';
@@ -23,6 +24,7 @@ export function TeachersModule({ globalSearch }: { globalSearch: string }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Teacher | null>(null);
   const [viewing, setViewing] = useState<Teacher | null>(null);
+  const [showPrivateContact, setShowPrivateContact] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -322,14 +324,17 @@ export function TeachersModule({ globalSearch }: { globalSearch: string }) {
                       {t.workingHours || '08:00 - 15:30'}
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-600">
-                      <div>{t.email}</div>
-                      <div className="tabular-nums">{t.phone || ''}</div>
+                      <div>{isAdminRole ? maskEmail(t.email) : '••••••'}</div>
+                      <div className="tabular-nums">{t.phone ? (isAdminRole ? maskPhone(t.phone) : '••••••') : ''}</div>
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => setViewing(t)}
+                          onClick={() => {
+                            setShowPrivateContact(false);
+                            setViewing(t);
+                          }}
                           className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-lg"
                           title="View profile"
                         >
@@ -612,12 +617,24 @@ export function TeachersModule({ globalSearch }: { globalSearch: string }) {
               </div>
               <div>
                 <dt className="text-xs text-slate-400">Email</dt>
-                <dd className="text-slate-800">{viewing.email}</dd>
+                <dd className="text-slate-800">{showPrivateContact && isAdminRole ? viewing.email : maskEmail(viewing.email)}</dd>
               </div>
               <div>
                 <dt className="text-xs text-slate-400">Phone</dt>
-                <dd className="text-slate-800 tabular-nums">{viewing.phone || '—'}</dd>
+                <dd className="text-slate-800 tabular-nums">{showPrivateContact && isAdminRole ? (viewing.phone || '—') : maskPhone(viewing.phone)}</dd>
               </div>
+              {isAdminRole && (
+                <div className="col-span-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowPrivateContact((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    {showPrivateContact ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    <span>{showPrivateContact ? 'Hide Contact' : 'Show Contact'}</span>
+                  </button>
+                </div>
+              )}
               <div className="col-span-2">
                 <dt className="text-xs text-slate-400">Assigned Homeroom Classes</dt>
                 <dd className="text-slate-800">

@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Banknote,
   BarChart3,
+  Bell,
   Building2,
   Download,
   FileSpreadsheet,
@@ -35,6 +36,8 @@ import type {
   SchoolBankAccount,
 } from '../../types/school';
 import { StaffPayrollModule } from './StaffPayrollModule';
+import { FeeOverduePanel } from './FeeOverduePanel';
+import { SchoolAnalyticsPanel } from './SchoolAnalyticsPanel';
 
 const INCOME_CATEGORIES = [
   'Tuition Fee Batch',
@@ -67,7 +70,7 @@ const BANK_CHANNELS: SchoolBankAccount['channelType'][] = [
   'Other',
 ];
 
-type FinanceTab = 'gdp' | 'ledger' | 'payroll' | 'accounts' | 'templates';
+type FinanceTab = 'gdp' | 'analytics' | 'overdue' | 'ledger' | 'payroll' | 'accounts' | 'templates';
 
 export function FinanceManagerModule({
   onNavigate,
@@ -646,11 +649,13 @@ export function FinanceManagerModule({
       <div className="bg-white border border-[#dce4e0] rounded-xl p-3 space-y-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
-            { id: 'gdp' as FinanceTab, labelEn: 'Monthly Revenue', labelOm: 'Galii Ji’aa & Chaartii', icon: BarChart3 },
-            { id: 'ledger' as FinanceTab, labelEn: 'Income & Expense Ledger', labelOm: 'Galii fi Baasii', icon: Wallet },
-            { id: 'payroll' as FinanceTab, labelEn: 'Staff Payroll & Payslips', labelOm: 'Mindaa & Payslip', icon: Banknote },
-            { id: 'accounts' as FinanceTab, labelEn: 'Bank Account Manager', labelOm: 'Bulchaa Baankii', icon: Landmark },
-            { id: 'templates' as FinanceTab, labelEn: 'Excel Templates & Export', labelOm: 'Template Excel', icon: FileSpreadsheet },
+            { id: 'gdp' as FinanceTab, labelEn: 'Monthly Revenue', labelOm: 'Galii Ji’aa', icon: BarChart3 },
+            { id: 'analytics' as FinanceTab, labelEn: 'School Analytics', labelOm: 'Chaartii Waggaa', icon: TrendingUp },
+            { id: 'overdue' as FinanceTab, labelEn: 'Overdue & SMS', labelOm: 'Kaffaltii Hafe & SMS', icon: Bell },
+            { id: 'ledger' as FinanceTab, labelEn: 'Income & Expense', labelOm: 'Galii fi Baasii', icon: Wallet },
+            { id: 'payroll' as FinanceTab, labelEn: 'Payroll & Payslips', labelOm: 'Mindaa & Payslip', icon: Banknote },
+            { id: 'accounts' as FinanceTab, labelEn: 'Bank Accounts', labelOm: 'Bulchaa Baankii', icon: Landmark },
+            { id: 'templates' as FinanceTab, labelEn: 'Excel Templates', labelOm: 'Template Excel', icon: FileSpreadsheet },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -1251,6 +1256,9 @@ export function FinanceManagerModule({
           </div>
         </div>
       )}
+
+      {tab === 'analytics' && <SchoolAnalyticsPanel />}
+      {tab === 'overdue' && <FeeOverduePanel />}
 
       {/* Modal: Record/Edit Income or Expense */}
       {txModalOpen && (

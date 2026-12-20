@@ -5,6 +5,7 @@ import {
   Clock,
   Download,
   Eye,
+  EyeOff,
   Pencil,
   Printer,
   Search,
@@ -26,6 +27,7 @@ import {
 } from 'firebase/firestore';
 import { db, generateDocId, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { compressImageToDataUrl, isSafeImageDataUrl } from '../../lib/imageUtils';
+import { maskEmail, maskPhone, maskText } from '../../lib/privacyUtils';
 import { ensurePrimaryClassInFirestore } from '../../lib/seedData';
 import { useAuth } from '../../context/AuthContext';
 import { useSchoolData } from '../../context/SchoolDataContext';
@@ -41,6 +43,7 @@ import {
   StudentRegistrationModal,
   type StudentRecord,
 } from './StudentRegistrationModal';
+import { HealthEmergencyPanel } from './HealthEmergencyPanel';
 
 interface ParsedStudentAdmission {
   submission: TeacherSubmission;
@@ -109,6 +112,8 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Student | null>(null);
   const [viewing, setViewing] = useState<Student | null>(null);
+  const [studentsTab, setStudentsTab] = useState<'directory' | 'health'>('directory');
+  const [showPrivateDetails, setShowPrivateDetails] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [regFeedback, setRegFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
@@ -551,8 +556,35 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
 
   return (
     <div className="space-y-4">
-      {/* Top Summary & Action Toolbar */}
-      <div className="bg-white border border-[#dce4e0] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 no-print">
+      {canEdit && (
+        <div className="bg-white border border-[#dce4e0] rounded-xl p-2 flex flex-wrap items-center gap-1.5 no-print">
+          <button
+            type="button"
+            onClick={() => setStudentsTab('directory')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+              studentsTab === 'directory' ? 'bg-[#0b3936] text-white' : 'text-slate-700 hover:bg-[#f4f9f6]'
+            }`}
+          >
+            {language === 'om' ? 'Galmee Barattootaa' : 'Student Directory'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setStudentsTab('health')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+              studentsTab === 'health' ? 'bg-[#0b3936] text-white' : 'text-slate-700 hover:bg-[#f4f9f6]'
+            }`}
+          >
+            {language === 'om' ? 'Fayyaa & Bilbila Balaa' : 'Health & Emergency'}
+          </button>
+        </div>
+      )}
+
+      {canEdit && studentsTab === 'health' ? (
+        <HealthEmergencyPanel />
+      ) : (
+        <>
+          {/* Top Summary & Action Toolbar */}
+          <div className="bg-white border border-[#dce4e0] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 no-print">
         <div className="flex items-center gap-3">
           <div>
             <div className="text-sm font-bold text-[#0b3936] font-heading tabular-nums">
@@ -915,7 +947,6 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
                             <div className="font-semibold text-[#0f2422]">{st.fullName}</div>
                             <div className="text-[11px] text-slate-500">
                               {st.gender}
-                              {st.bloodGroup ? ` · ${st.bloodGroup}` : ''}
                             </div>
                           </div>
                         </div>
@@ -923,14 +954,14 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
                       <td className="py-3 px-3">
                         <div className="text-slate-800">{st.parentName || '—'}</div>
                         <div className="text-[11px] text-slate-500 tabular-nums">
-                          {st.parentPhone || ''}
+                          {st.parentPhone ? maskPhone(st.parentPhone) : ''}
                         </div>
                       </td>
                       <td className="py-3 px-3 text-xs font-medium text-[#0b3936]">
                         {st.className || st.classId}
                       </td>
                       <td className="py-3 px-3 text-xs text-slate-600 tabular-nums">
-                        <div>{st.phone || '—'}</div>
+                        <div>{st.phone ? maskPhone(st.phone) : '—'}</div>
                         {st.doj && <div className="text-[11px] text-slate-400">Adm: {st.doj}</div>}
                       </td>
                       {canViewFees && (
@@ -948,7 +979,10 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => setViewing(st)}
+                            onClick={() => {
+                              setShowPrivateDetails(false);
+                              setViewing(st);
+                            }}
                             className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#0b3936] bg-[#f4f9f6] border border-[#dce4e0] hover:bg-[#e8f5f1] rounded-md cursor-pointer"
                             title="View profile"
                           >
@@ -1312,36 +1346,77 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
               </button>
             </div>
 
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm border-t border-slate-100 pt-4">
+            <div className="flex items-center justify-between border-t border-slate-100 pt-3 mb-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                {language === 'om' ? 'Odeeffannoo Dhuunfaa' : 'Personal Details'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowPrivateDetails((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                {showPrivateDetails ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>
+                  {showPrivateDetails
+                    ? language === 'om' ? 'Dhoksi' : 'Hide Private'
+                    : language === 'om' ? 'Mul’isi' : 'Show Private'}
+                </span>
+              </button>
+            </div>
+
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
               <div>
-                <dt className="text-xs text-slate-400">Gender & Blood Group</dt>
+                <dt className="text-xs text-slate-400">
+                  {effectiveRole === 'finance' ? 'Gender' : 'Gender & Blood Group'}
+                </dt>
                 <dd className="text-slate-800 font-medium">
-                  {viewing.gender} {viewing.bloodGroup ? `· ${viewing.bloodGroup}` : ''}
+                  {viewing.gender}
+                  {effectiveRole !== 'finance' && viewing.bloodGroup
+                    ? ` · ${showPrivateDetails ? viewing.bloodGroup : '••'}`
+                    : ''}
+                </dd>
+              </div>
+              {effectiveRole !== 'finance' && (
+                <div>
+                  <dt className="text-xs text-slate-400">Date of Birth</dt>
+                  <dd className="text-slate-800 font-medium tabular-nums">
+                    {showPrivateDetails ? viewing.dob || '—' : maskText(viewing.dob)}
+                  </dd>
+                </div>
+              )}
+              <div>
+                <dt className="text-xs text-slate-400">Email</dt>
+                <dd className="text-slate-800">
+                  {showPrivateDetails ? viewing.email || '—' : maskEmail(viewing.email)}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-400">Date of Birth</dt>
-                <dd className="text-slate-800 font-medium tabular-nums">{viewing.dob || '—'}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-400">Email</dt>
-                <dd className="text-slate-800">{viewing.email || '—'}</dd>
-              </div>
-              <div>
                 <dt className="text-xs text-slate-400">Phone</dt>
-                <dd className="text-slate-800 tabular-nums">{viewing.phone || '—'}</dd>
+                <dd className="text-slate-800 tabular-nums">
+                  {showPrivateDetails ? viewing.phone || '—' : maskPhone(viewing.phone)}
+                </dd>
               </div>
-              <div className="col-span-2">
-                <dt className="text-xs text-slate-400">Address</dt>
-                <dd className="text-slate-800">{viewing.address || '—'}</dd>
-              </div>
+              {effectiveRole !== 'finance' && (
+                <div className="col-span-2">
+                  <dt className="text-xs text-slate-400">Address</dt>
+                  <dd className="text-slate-800">
+                    {showPrivateDetails ? viewing.address || '—' : maskText(viewing.address)}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt className="text-xs text-slate-400">Parent / Guardian</dt>
                 <dd className="text-slate-800 font-medium">{viewing.parentName || '—'}</dd>
               </div>
               <div>
                 <dt className="text-xs text-slate-400">Parent Contact</dt>
-                <dd className="text-slate-800 tabular-nums">{viewing.parentPhone || viewing.parentEmail || '—'}</dd>
+                <dd className="text-slate-800 tabular-nums">
+                  {showPrivateDetails
+                    ? viewing.parentPhone || viewing.parentEmail || '—'
+                    : viewing.parentPhone
+                      ? maskPhone(viewing.parentPhone)
+                      : maskEmail(viewing.parentEmail)}
+                </dd>
               </div>
             </dl>
 
@@ -1426,6 +1501,8 @@ export function StudentsModule({ globalSearch }: { globalSearch: string }) {
             )}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );
@@ -2293,6 +2370,7 @@ export function ParentsModule({ globalSearch }: { globalSearch: string }) {
   const { students, classes, marks } = useSchoolData();
   const [classFilter, setClassFilter] = useState('all');
   const [selectedParentKey, setSelectedParentKey] = useState<string | null>(null);
+  const [showParentContact, setShowParentContact] = useState(false);
 
   const parentGroups = useMemo(() => {
     const map = new Map<
@@ -2383,12 +2461,15 @@ export function ParentsModule({ globalSearch }: { globalSearch: string }) {
                     <td className="py-3 px-4 text-slate-700">
                       {p.children.map((c) => `${c.fullName} (${c.className || c.classId})`).join(', ')}
                     </td>
-                    <td className="py-3 px-4 text-slate-600">{p.parentEmail || '—'}</td>
-                    <td className="py-3 px-4 text-slate-600 tabular-nums">{p.parentPhone || '—'}</td>
+                    <td className="py-3 px-4 text-slate-600">{maskEmail(p.parentEmail)}</td>
+                    <td className="py-3 px-4 text-slate-600 tabular-nums">{maskPhone(p.parentPhone)}</td>
                     <td className="py-3 px-4 text-right">
                       <button
                         type="button"
-                        onClick={() => setSelectedParentKey(p.key)}
+                        onClick={() => {
+                          setShowParentContact(false);
+                          setSelectedParentKey(p.key);
+                        }}
                         className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50 rounded-lg"
                       >
                         <Eye className="w-3.5 h-3.5" />
@@ -2410,8 +2491,20 @@ export function ParentsModule({ globalSearch }: { globalSearch: string }) {
               <div>
                 <div className="text-xs text-slate-500">Parent / Guardian Profile</div>
                 <h3 className="text-lg font-bold text-slate-900 font-heading">{activeParent.parentName}</h3>
-                <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                  {activeParent.parentEmail || 'No email'} · {activeParent.parentPhone || 'No phone'}
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-0.5 tabular-nums">
+                  <span>
+                    {showParentContact ? activeParent.parentEmail || 'No email' : maskEmail(activeParent.parentEmail)}
+                    {' · '}
+                    {showParentContact ? activeParent.parentPhone || 'No phone' : maskPhone(activeParent.parentPhone)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowParentContact((v) => !v)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    {showParentContact ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    <span>{showParentContact ? 'Hide' : 'Show'}</span>
+                  </button>
                 </div>
               </div>
               <button
