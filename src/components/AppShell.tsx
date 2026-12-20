@@ -360,14 +360,14 @@ export function AppShell({
     <div
       className={`flex flex-col h-full w-64 border-r ${
         isAdminPortal
-          ? 'bg-[#0b3936] text-emerald-50 border-[#082c29]'
-          : 'bg-[#f4f9f6] text-[#0f2422] border-[#d8e6df]'
+          ? 'bg-[#1b314f] text-sky-50 border-[#13253e]'
+          : 'bg-[#eef2f8] text-[#16263d] border-[#d0dbea]'
       }`}
     >
       {/* School Identity Header */}
       <div
         className={`min-h-[72px] py-2.5 px-3.5 flex items-center justify-between gap-2 border-b shrink-0 ${
-          isAdminPortal ? 'border-white/10 bg-[#082c29]/60' : 'border-[#d8e6df] bg-white'
+          isAdminPortal ? 'border-white/10 bg-[#13253e]/70' : 'border-[#d0dbea] bg-white'
         }`}
       >
         <button
@@ -379,20 +379,20 @@ export function AppShell({
           <div className="min-w-0">
             <div
               className={`text-xs font-bold font-heading truncate ${
-                isAdminPortal ? 'text-white' : 'text-[#0b3936]'
+                isAdminPortal ? 'text-white' : 'text-[#1b314f]'
               }`}
             >
               Gefersa Academy
             </div>
             <div
               className={`text-[11px] truncate flex items-center gap-1 ${
-                isAdminPortal ? 'text-amber-300 font-semibold' : 'text-[#0d7c66] font-semibold'
+                isAdminPortal ? 'text-[#f7c49a] font-semibold' : 'text-[#35547a] font-semibold'
               }`}
             >
               {isAdminPortal ? (
-                <ShieldCheck className="w-3 h-3 text-amber-300 shrink-0" />
+                <ShieldCheck className="w-3 h-3 text-[#f7c49a] shrink-0" />
               ) : (
-                <Users className="w-3 h-3 text-[#0d7c66] shrink-0" />
+                <Users className="w-3 h-3 text-[#5a8fff] shrink-0" />
               )}
               <span className="truncate">
                 {isAdminPortal ? copy.adminPortalLabel : roleLabels[effectiveRole]}
@@ -405,7 +405,7 @@ export function AppShell({
           onClick={() => setMobileNavOpen(false)}
           className={`lg:hidden p-1.5 rounded-lg ${
             isAdminPortal
-              ? 'text-emerald-200 hover:text-white'
+              ? 'text-blue-200 hover:text-white'
               : 'text-slate-500 hover:text-slate-900'
           }`}
           aria-label="Close navigation"
@@ -414,15 +414,15 @@ export function AppShell({
         </button>
       </div>
 
-      {/* Role Identity Strip matching reference mockup */}
+      {/* Role Identity Strip */}
       <div
         className={`px-4 py-3 border-b flex items-center gap-2.5 shrink-0 ${
-          isAdminPortal ? 'border-white/10 bg-[#0d4440]/50' : 'border-[#d8e6df] bg-[#eaf4ee]'
+          isAdminPortal ? 'border-white/10 bg-[#223c60]/55' : 'border-[#d0dbea] bg-[#e4ebf5]'
         }`}
       >
         <div
           className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-            isAdminPortal ? 'bg-[#0d7c66] text-white' : 'bg-[#0b3936] text-white'
+            isAdminPortal ? 'bg-[#5a8fff] text-white' : 'bg-[#1b314f] text-white'
           }`}
         >
           {(userProfile?.displayName || roleLabels[effectiveRole]).slice(0, 1).toUpperCase()}
@@ -430,14 +430,14 @@ export function AppShell({
         <div className="min-w-0">
           <div
             className={`text-xs font-bold truncate ${
-              isAdminPortal ? 'text-white' : 'text-[#0b3936]'
+              isAdminPortal ? 'text-white' : 'text-[#1b314f]'
             }`}
           >
             {userProfile?.displayName || roleLabels[effectiveRole]}
           </div>
           <div
             className={`text-[11px] truncate ${
-              isAdminPortal ? 'text-emerald-200/80' : 'text-[#0d7c66]'
+              isAdminPortal ? 'text-blue-200/80' : 'text-[#35547a]'
             }`}
           >
             {isAdminPortal ? copy.adminProfileLabel : `${copy.userPortalLabel} · ${roleLabels[effectiveRole]}`}
@@ -458,11 +458,11 @@ export function AppShell({
                 className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                   isAdminPortal
                     ? hasActive
-                      ? 'text-amber-300 bg-white/5'
-                      : 'text-emerald-100/80 hover:bg-white/5 hover:text-white'
+                      ? 'text-[#f7c49a] bg-white/8'
+                      : 'text-sky-100/80 hover:bg-white/6 hover:text-white'
                     : hasActive
-                      ? 'text-[#0b3936] bg-[#e2f0e9]'
-                      : 'text-slate-700 hover:bg-[#e7f2ec]'
+                      ? 'text-[#1b314f] bg-[#dbe4f2]'
+                      : 'text-slate-700 hover:bg-[#e6edf6]'
                 }`}
               >
                 <span className="truncate">{group.label}</span>
@@ -486,20 +486,20 @@ export function AppShell({
                         className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs transition-colors text-left cursor-pointer ${
                           isAdminPortal
                             ? isActive
-                              ? 'bg-[#0d7c66] text-white font-semibold'
-                              : 'text-emerald-100/85 hover:bg-white/10 hover:text-white font-medium'
+                              ? 'bg-[#5a8fff] text-white font-semibold shadow-xs'
+                              : 'text-sky-100/85 hover:bg-white/10 hover:text-white font-medium'
                             : isActive
-                              ? 'bg-[#0d7c66] text-white font-semibold'
-                              : 'text-slate-700 hover:bg-white hover:text-[#0b3936] font-medium'
+                              ? 'bg-[#5a8fff] text-white font-semibold shadow-xs'
+                              : 'text-slate-700 hover:bg-white hover:text-[#1b314f] font-medium'
                         }`}
                       >
                         <Icon
                           className={`w-3.5 h-3.5 shrink-0 ${
                             isActive
-                              ? 'text-amber-200'
+                              ? 'text-white'
                               : isAdminPortal
-                                ? 'text-emerald-200/70'
-                                : 'text-[#0d7c66]'
+                                ? 'text-blue-200/75'
+                                : 'text-[#35547a]'
                           }`}
                         />
                         <span className="truncate">{navLabels[item.id]}</span>
@@ -517,8 +517,8 @@ export function AppShell({
       <div
         className={`p-3 border-t shrink-0 space-y-2 ${
           isAdminPortal
-            ? 'border-white/10 bg-[#082c29]/80'
-            : 'border-[#d8e6df] bg-white'
+            ? 'border-white/10 bg-[#13253e]/85'
+            : 'border-[#d0dbea] bg-white'
         }`}
       >
         {isAdmin && previewRole && previewRole !== 'admin' ? (
@@ -532,7 +532,7 @@ export function AppShell({
                 setPreviewRole(null);
                 handleNavClick('dashboard');
               }}
-              className="w-full py-1 px-2 rounded bg-[#0b3936] text-white text-[11px] font-semibold hover:bg-[#082c29] transition-colors whitespace-nowrap"
+              className="w-full py-1 px-2 rounded bg-[#1b314f] text-white text-[11px] font-semibold hover:bg-[#13253e] transition-colors whitespace-nowrap"
             >
               {copy.backToAdmin}
             </button>
@@ -548,14 +548,14 @@ export function AppShell({
           >
             <div
               className={`text-xs font-semibold truncate group-hover:underline ${
-                isAdminPortal ? 'text-white' : 'text-[#0f2422]'
+                isAdminPortal ? 'text-white' : 'text-[#16263d]'
               }`}
             >
               {userProfile?.displayName || 'Account'}
             </div>
             <div
               className={`text-[11px] truncate ${
-                isAdminPortal ? 'text-emerald-200/75' : 'text-slate-500'
+                isAdminPortal ? 'text-blue-200/75' : 'text-slate-500'
               }`}
             >
               {roleLabels[effectiveRole]}
@@ -567,7 +567,7 @@ export function AppShell({
             title={copy.signOut}
             className={`p-1.5 rounded-lg transition-colors shrink-0 cursor-pointer ${
               isAdminPortal
-                ? 'text-emerald-200/75 hover:text-rose-300 hover:bg-white/10'
+                ? 'text-blue-200/75 hover:text-rose-300 hover:bg-white/10'
                 : 'text-slate-500 hover:text-rose-600 hover:bg-rose-50'
             }`}
           >
@@ -579,7 +579,7 @@ export function AppShell({
   );
 
   return (
-    <div className="min-h-screen bg-[#f6f8f7] flex">
+    <div className="min-h-screen bg-[#f1f4fa] flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block shrink-0 no-print">{sidebarContent}</aside>
 
@@ -587,7 +587,7 @@ export function AppShell({
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex no-print">
           <div
-            className="fixed inset-0 bg-slate-950/50"
+            className="fixed inset-0 bg-[#0f1d33]/55 backdrop-blur-xs"
             onClick={() => setMobileNavOpen(false)}
           />
           <div className="relative z-10 h-full">{sidebarContent}</div>
@@ -600,8 +600,8 @@ export function AppShell({
         <header
           className={`h-16 border-b px-4 md:px-6 flex items-center justify-between gap-4 shrink-0 no-print ${
             isAdminPortal
-              ? 'bg-[#fcfdfc] border-[#d3dfd9]'
-              : 'bg-white border-[#e2e8e5]'
+              ? 'bg-[#fafcff] border-[#cfd9e8]'
+              : 'bg-white border-[#dbe3f0]'
           }`}
         >
           <div className="flex items-center gap-3 min-w-0">
@@ -616,14 +616,14 @@ export function AppShell({
             <div className="min-w-0">
               <div
                 className={`text-[11px] font-semibold hidden sm:block truncate ${
-                  isAdminPortal ? 'text-[#0b3936]' : 'text-[#0d7c66]'
+                  isAdminPortal ? 'text-[#1b314f]' : 'text-[#35547a]'
                 }`}
               >
                 {isAdminPortal
                   ? copy.adminPortalLabel
                   : `${copy.userPortalLabel} · ${roleLabels[effectiveRole]}`}
               </div>
-              <h1 className="text-base md:text-lg font-bold text-[#0f2422] font-heading truncate">
+              <h1 className="text-base md:text-lg font-bold text-[#16263d] font-heading truncate">
                 {navLabels[activeSection]}
               </h1>
             </div>
@@ -637,20 +637,20 @@ export function AppShell({
                 value={globalSearch}
                 onChange={(e) => onGlobalSearchChange(e.target.value)}
                 placeholder={copy.searchPlaceholder}
-                className="w-full pl-9 pr-3 py-1.5 text-sm bg-[#f6f8f7] border border-[#dce4e0] rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0d7c66]/20 focus:border-[#0d7c66]"
+                className="w-full pl-9 pr-3 py-1.5 text-sm bg-[#f1f4fa] border border-[#cfd9e8] rounded-full focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#5a8fff]/25 focus:border-[#5a8fff]"
               />
             </div>
 
             <div
-              className="hidden lg:inline-flex items-center gap-2 px-2.5 py-1.5 bg-[#f4f9f6] border border-[#d8e6df] rounded-lg text-xs font-semibold text-[#0b3936] tabular-nums whitespace-nowrap shrink-0"
+              className="hidden lg:inline-flex items-center gap-2 px-2.5 py-1.5 bg-[#eef2f8] border border-[#d0dbea] rounded-lg text-xs font-semibold text-[#1b314f] tabular-nums whitespace-nowrap shrink-0"
               title={`${ethClock.ethDateLabel} · ${ethClock.standardTimeLabel} (${ethClock.gregorianDateLabel})`}
             >
-              <Calendar className="w-3.5 h-3.5 text-[#0d7c66]" />
+              <Calendar className="w-3.5 h-3.5 text-[#5a8fff]" />
               <span>
                 {ethClock.ethParts.monthNameOm} {ethClock.ethParts.day}, {ethClock.ethParts.year}
               </span>
-              <span className="text-[#d97706]">·</span>
-              <span className="text-[#0d7c66]">{ethClock.ethTimeLabel}</span>
+              <span className="text-[#e0894f]">·</span>
+              <span className="text-[#35547a]">{ethClock.ethTimeLabel}</span>
             </div>
 
             <button
@@ -659,16 +659,16 @@ export function AppShell({
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 border cursor-pointer ${
                 activeSection === 'profile'
                   ? isAdminPortal
-                    ? 'bg-[#0b3936] text-white border-[#0b3936]'
-                    : 'bg-[#0d7c66] text-white border-[#0d7c66]'
-                  : 'bg-white text-[#0f2422] border-[#dce4e0] hover:bg-[#f6f8f7]'
+                    ? 'bg-[#1b314f] text-white border-[#1b314f]'
+                    : 'bg-[#5a8fff] text-white border-[#5a8fff]'
+                  : 'bg-white text-[#16263d] border-[#cfd9e8] hover:bg-[#eef2f8]'
               }`}
               title={copy.openMyProfile}
             >
               {isAdminPortal ? (
-                <ShieldCheck className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[#e0894f] shrink-0" />
               ) : (
-                <UserCog className="w-3.5 h-3.5 text-[#0d7c66] shrink-0" />
+                <UserCog className="w-3.5 h-3.5 text-[#5a8fff] shrink-0" />
               )}
               <span className="hidden sm:inline">
                 {isAdminPortal ? copy.adminProfileLabel : copy.userProfileLabel}
@@ -678,10 +678,10 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setLanguage(language === 'en' ? 'om' : 'en')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-[#dce4e0] rounded-lg text-xs font-semibold text-[#0f2422] hover:bg-[#f6f8f7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-[#cfd9e8] rounded-lg text-xs font-semibold text-[#16263d] hover:bg-[#eef2f8] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               title="Switch language"
             >
-              <Globe className="w-3.5 h-3.5 text-[#0d7c66]" />
+              <Globe className="w-3.5 h-3.5 text-[#5a8fff]" />
               <span>{language === 'en' ? 'OM' : 'EN'}</span>
             </button>
           </div>
@@ -692,12 +692,12 @@ export function AppShell({
           <div
             className={`border-b px-4 md:px-6 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 no-print ${
               isAdminPortal
-                ? 'bg-[#0b3936]/5 border-[#cfe0d9]'
-                : 'bg-amber-50/80 border-amber-200'
+                ? 'bg-[#1b314f]/5 border-[#cfd9e8]'
+                : 'bg-[#fff4ec] border-[#f2ccb1]'
             }`}
           >
-            <div className="flex items-center gap-2 text-xs font-medium text-[#0b3936] min-w-0">
-              <ShieldCheck className="w-4 h-4 text-[#0d7c66] shrink-0" />
+            <div className="flex items-center gap-2 text-xs font-medium text-[#1b314f] min-w-0">
+              <ShieldCheck className="w-4 h-4 text-[#5a8fff] shrink-0" />
               <span className="truncate">
                 {isAdminPortal
                   ? language === 'om'
@@ -718,8 +718,8 @@ export function AppShell({
                 }}
                 className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   !previewRole || previewRole === 'admin'
-                    ? 'bg-[#0b3936] text-white'
-                    : 'bg-white text-[#0f2422] border border-[#dce4e0] hover:bg-[#f6f8f7]'
+                    ? 'bg-[#1b314f] text-white'
+                    : 'bg-white text-[#16263d] border border-[#cfd9e8] hover:bg-[#eef2f8]'
                 }`}
               >
                 {copy.adminPortalLabel}
@@ -734,8 +734,8 @@ export function AppShell({
                   }}
                   className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     previewRole === r
-                      ? 'bg-[#0d7c66] text-white'
-                      : 'bg-white text-slate-700 border border-[#dce4e0] hover:bg-[#f6f8f7]'
+                      ? 'bg-[#5a8fff] text-white'
+                      : 'bg-white text-slate-700 border border-[#cfd9e8] hover:bg-[#eef2f8]'
                   }`}
                 >
                   {roleLabels[r]}
@@ -750,17 +750,17 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Right Quick-Action Rail matching reference ERP layout */}
-      <aside className="hidden xl:flex w-20 shrink-0 bg-[#fdf8e8] border-l border-[#efe4be] flex-col items-center py-3 px-1.5 gap-2 no-print">
+      {/* Right Quick-Action Rail harmonized with sunset peach/amber & twilight navy */}
+      <aside className="hidden xl:flex w-20 shrink-0 bg-[#fff5ee] border-l border-[#f1d5c2] flex-col items-center py-3 px-1.5 gap-2 no-print">
         <div
-          className="text-center pb-2 border-b border-[#efe4be] w-full"
+          className="text-center pb-2 border-b border-[#f1d5c2] w-full"
           title={`${ethClock.ethDateLabel} · ${ethClock.standardTimeLabel}`}
         >
-          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#b85d35]">
             {language === 'om' ? "SA'AATII ET" : 'ETH TIME'}
           </div>
-          <div className="text-[11px] font-bold text-[#0b3936] tabular-nums mt-0.5">{timeString}</div>
-          <div className="text-[9px] font-semibold text-[#0d7c66] truncate">{periodLabel}</div>
+          <div className="text-[11px] font-bold text-[#1b314f] tabular-nums mt-0.5">{timeString}</div>
+          <div className="text-[9px] font-semibold text-[#35547a] truncate">{periodLabel}</div>
           <div className="text-[10px] text-slate-600 tabular-nums">{dateString}</div>
         </div>
 
@@ -781,10 +781,10 @@ export function AppShell({
                 }}
                 className={`w-full py-2 px-1 rounded-lg flex flex-col items-center gap-1 text-center transition-colors cursor-pointer ${
                   item.accent
-                    ? 'bg-[#f59e0b] text-white hover:bg-[#d97706] shadow-xs'
+                    ? 'bg-[#e9844e] text-white hover:bg-[#d66f3b] shadow-xs'
                     : isActive
-                      ? 'bg-[#0d7c66] text-white'
-                      : 'text-[#0b3936] hover:bg-[#f4ebd0]'
+                      ? 'bg-[#5a8fff] text-white'
+                      : 'text-[#1b314f] hover:bg-[#f7e5d8]'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />

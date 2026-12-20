@@ -5,6 +5,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginScreen } from './components/LoginScreen';
 import { AppShell } from './components/AppShell';
 import { BrandLogo } from './components/BrandLogo';
+import { TwilightBackdrop } from './components/TwilightBackdrop';
 import { DashboardModule } from './components/modules/DashboardModule';
 import {
   ParentsModule,
@@ -123,42 +124,37 @@ function GefersaWorkspace() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen relative overflow-hidden bg-[radial-gradient(circle_at_top_right,#d8efe3_0%,#edf7f2_38%,#ffffff_85%)] flex flex-col items-center justify-center p-6 text-center">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-28 -left-24 w-80 h-80 rounded-full bg-[#f5e7c2]/55 blur-2xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-[#b7e4cc]/45 blur-2xl"
-        />
+      <div className="min-h-screen relative overflow-hidden flex flex-col items-center justify-center p-6 text-center text-white">
+        <TwilightBackdrop />
 
-        <div className="relative z-10 flex flex-col items-center max-w-md w-full">
-          <BrandLogo size="lg" className="mb-5 shadow-md" />
-          <div className="text-xs font-semibold uppercase tracking-widest text-[#0d7c66] mb-1">
+        <div className="relative z-10 backdrop-blur-xl bg-[#1e314e]/35 border border-white/30 rounded-2xl shadow-[0_24px_64px_rgba(10,20,40,0.48)] px-8 py-9 flex flex-col items-center max-w-sm w-full">
+          <div className="w-16 h-16 rounded-full border-2 border-white/90 bg-white/12 flex items-center justify-center mb-5 shadow-md overflow-hidden">
+            <BrandLogo size="lg" className="!h-12 !w-12 !p-0.5 !bg-transparent !border-0 !shadow-none" />
+          </div>
+          <div className="text-[11px] font-semibold uppercase tracking-widest text-[#f7c49a] mb-1">
             Gefersa Academy · KG-1 – Grade 8
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold font-heading tracking-tight text-[#0b3936]">
+          <h1 className="text-2xl font-extrabold font-heading tracking-tight text-white">
             {language === 'om' ? (
               <>
-                Bulchiinsa <span className="text-[#d97706]">Mana Barumsaa</span>
+                Bulchiinsa <span className="text-[#9ec0ff]">Mana Barumsaa</span>
               </>
             ) : (
               <>
-                School <span className="text-[#d97706]">Management</span>
+                School <span className="text-[#9ec0ff]">Management</span>
               </>
             )}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mt-1.5">
+          <p className="text-xs text-white/80 mt-1.5">
             {language === 'om'
               ? 'Galmee · Kaffaltii · Hordoffii · Qormaata'
               : 'Admissions · Fees · Attendance · Exams'}
           </p>
 
-          <div className="w-64 h-1.5 bg-[#dcece3] rounded-full overflow-hidden mt-6">
-            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#0d7c66] to-[#d97706] animate-boot-progress" />
+          <div className="w-56 h-1.5 bg-white/20 rounded-full overflow-hidden mt-6">
+            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#5a8fff] to-[#eca082] animate-boot-progress" />
           </div>
-          <div className="text-xs font-medium text-slate-500 mt-2.5">
+          <div className="text-xs font-medium text-white/75 mt-2.5">
             {language === 'om'
               ? 'Barattootaa fi kutaawwan qulqulleessaa jira...'
               : 'Checking students and classes...'}
